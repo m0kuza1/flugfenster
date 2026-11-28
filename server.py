@@ -88,20 +88,6 @@ def fetch_route(cs):
             "destination": apt(fr.get("destination"))}, None
 
 
-def fetch_photo(reg):
-    """Foto genau dieses Flugzeugs über die Kennung (airport-data.com, kleines Vorschaubild)."""
-    try:
-        data = get_json(f"https://airport-data.com/api/ac_thumb.json?r={reg}&n=1")
-    except Exception:
-        return {"reg": reg, "found": False}, MISS_TTL
-    items = data.get("data") or []
-    if not items:
-        return {"reg": reg, "found": False}, MISS_TTL
-    it = items[0]
-    return {"reg": reg, "found": True, "url": it.get("image"), "link": it.get("link"),
-            "photographer": it.get("photographer"), "source": "airport-data.com"}, None
-
-
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=str(ROOT), **kw)
@@ -136,11 +122,6 @@ class Handler(SimpleHTTPRequestHandler):
                 if len(cs) < 3:
                     return self.send_json(400, {"error": "Rufzeichen fehlt"})
                 return self.send_json(200, cached(("rt", cs), ROUTE_TTL, lambda: fetch_route(cs)))
-            if u.path == "/api/photo":
-                reg = re.sub(r"[^A-Z0-9-]", "", q.get("reg", "").upper())[:10]
-                if len(reg) < 3:
-                    return self.send_json(400, {"error": "Kennung fehlt"})
-                return self.send_json(200, cached(("ph", reg), 24 * 3600, lambda: fetch_photo(reg)))
         except (KeyError, ValueError) as e:
             return self.send_json(400, {"error": str(e)})
         except Exception as e:  # Netz/Quelle gestört

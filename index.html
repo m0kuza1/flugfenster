@@ -54,11 +54,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .badge{height:28px;min-width:28px;padding:0 8px;border-radius:8px;background:var(--air);display:grid;place-items:center;font-weight:800;font-size:13px;letter-spacing:.02em;color:#fff;box-shadow:0 4px 14px color-mix(in srgb, var(--air) 50%, transparent)}
 .hero-airline{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hero-fl{margin-left:auto;font-size:15px;font-weight:600;color:var(--t2);font-variant-numeric:tabular-nums;white-space:nowrap}
-.codes{position:relative;display:flex;align-items:flex-end;justify-content:space-between;margin-top:14px}
-.photo{position:absolute;left:50%;top:50%;width:138px;height:92px;margin:-46px 0 0 -69px;border-radius:12px;overflow:hidden;background:rgba(255,255,255,.06);box-shadow:0 8px 24px rgba(0,0,0,.45);opacity:0;transition:opacity .5s}
-.photo.on{opacity:1}
-.photo img{width:100%;height:100%;object-fit:cover;display:block}
-.photo span{position:absolute;left:6px;bottom:4px;font-size:9px;font-weight:600;color:rgba(255,255,255,.85);text-shadow:0 1px 3px rgba(0,0,0,.8)}
+.codes{display:flex;align-items:flex-end;justify-content:space-between;margin-top:14px}
 .code{font-size:62px;font-weight:800;letter-spacing:-.035em;line-height:.9;font-variant-numeric:tabular-nums}
 .code span{display:inline-block;animation:roll .55s cubic-bezier(.2,.9,.3,1.2) both}
 @keyframes roll{from{transform:translateY(45%);opacity:0;filter:blur(6px)}to{transform:none;opacity:1;filter:none}}
@@ -134,7 +130,6 @@ input[type=range]{flex:1;accent-color:var(--blue);height:28px}
   .hud{padding:12px 14px} .hud-title{font-size:19px} .hud-sub{font-size:12px}
   .glass{height:34px;font-size:13px;padding:0 11px} .icon-btn{width:34px}
   .hero{padding:12px 14px;border-radius:20px} .code{font-size:40px} .codes{margin-top:8px}
-  .photo{width:96px;height:64px;margin:-32px 0 0 -48px;border-radius:9px} .photo span{display:none}
   .city-row{font-size:12px;margin-top:3px} .track{margin:8px 0 2px;height:24px}
   .facts{display:none} .eta{font-size:13px} .chip{height:22px;font-size:11px}
   .map{display:none}
@@ -806,18 +801,6 @@ function pickHero(list, now){
   if (now - heroSince > HERO_CYCLE && view.length > 1) { heroSince = now; return view[(idx + 1) % Math.min(view.length, 4)].p.hex; }
   return heroHex;
 }
-// Echtes Foto genau dieses Flugzeugs über die Kennung
-const photos = new Map();
-function showPhoto(reg){
-  const box = heroEl.querySelector('#hPhoto'); if (!box || !reg) return;
-  const put = ph => { if (!ph || !ph.found || heroEl.querySelector('#hPhoto') !== box) return;
-    box.innerHTML = `<img alt="" src="${esc(ph.url)}"><span>${esc(ph.photographer || '')}</span>`;
-    const img = box.querySelector('img'); img.onload = () => box.classList.add('on'); img.onerror = () => box.remove(); };
-  if (photos.has(reg)) { const ph = photos.get(reg); if (ph && ph.then) ph.then(put); else put(ph); return; }
-  const pr = fetch(`/api/photo?reg=${encodeURIComponent(reg)}`).then(r => r.ok ? r.json() : null).catch(() => null)
-    .then(j => { photos.set(reg, j); return j; });
-  photos.set(reg, pr); pr.then(put);
-}
 function renderHero(list, now){
   const hex = pickHero(list, now), it = list.find(x => x.p.hex === hex);
   heroHex = hex;
@@ -835,7 +818,7 @@ function renderHero(list, now){
     const roll = s => [...s].map((ch, i) => `<span style="animation-delay:${i * 60}ms">${esc(ch)}</span>`).join('');
     heroEl.innerHTML = `
       <div class="hero-top"><div class="badge">${esc(airCode(p))}</div><div class="hero-airline">${esc((r && r.airline) || p.cs || 'Unbekannte Airline')}</div><div class="hero-fl">${esc(flightLabel(p))}</div></div>
-      <div class="codes"><div class="code">${roll(cc[0])}</div><div class="photo" id="hPhoto"></div><div class="code">${roll(cc[1])}</div></div>
+      <div class="codes"><div class="code">${roll(cc[0])}</div><div class="code">${roll(cc[1])}</div></div>
       <div class="city-row"><div>${esc(r ? r.origin.city || r.origin.name || '' : (routes.get(p.cs) === 'pending' ? 'Route wird gesucht' : 'Route unbekannt'))}</div><div>${esc(r ? r.destination.city || r.destination.name || '' : '')}</div></div>
       <div class="track"><div class="rail"></div><div class="done" id="hDone"></div><div class="end a"></div><div class="end b"></div><div class="plane" id="hPlane">${PLANE_SVG}</div></div>
       <div class="hero-status"><div class="chip ${ph}" id="hChip">${CHIP[ph]}</div><div class="eta" id="hEta"></div></div>
@@ -846,7 +829,6 @@ function renderHero(list, now){
         <div class="fact"><b id="hType"></b><span>${esc(p.reg || 'Flugzeug')}</span></div>
       </div>`;
     heroEl.classList.remove('swap'); void heroEl.offsetWidth; heroEl.classList.add('swap');
-    showPhoto(p.reg);
   }
   const prog = t ? t.prog : 0.5;
   const tw = heroEl.querySelector('.track').clientWidth - 12;
