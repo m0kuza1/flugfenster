@@ -1,0 +1,32 @@
+# Flugfenster
+
+Zeigt die Flüge, die man gerade aus dem Fenster sieht: Flugnummer, Airline, woher und wohin, Höhe, Entfernung und wo am Himmel („30° links, 5° hoch“). Gedacht für einen gejailbreakten Echo Show 5 oder 8 (1. Generation) mit LineageOS, läuft aber in jedem Browser.
+
+## Starten am Mac
+
+```bash
+python3 server.py
+```
+
+Dann http://127.0.0.1:8765 öffnen. Beim ersten Start öffnet sich „Ausrichten“: Standort, Blickrichtung des Fensters, Sichtfeld, Umkreis, eigene Höhe. Wird im Browser gespeichert.
+
+Feste Werte per Link gehen auch: `?lat=13.7466&lon=100.5347&dir=90&fov=100&rad=30&alt=30`
+
+## Datenquellen
+
+- Flugzeuge: adsb.lol (frei, ohne Schlüssel). Der Server reicht die Abfrage weiter, weil adsb.lol keinen direkten Browser-Abruf erlaubt.
+- Route: adsbdb.com über das Rufzeichen. Das ist die übliche Route der Flugnummer, nicht immer der heutige Flug.
+- Alle 10 Sekunden neu, dazwischen werden die Positionen weitergerechnet.
+
+## Auf den Echo Show
+
+1. Jailbreak und LineageOS nach der Anleitung von Derek Seaman (nur Echo Show 5 Gen 1/2 und 8 Gen 1, Fire OS 6.5.7.1).
+2. Variante A: `server.py` läuft auf einem Rechner im WLAN mit `python3 server.py --lan`, der Echo öffnet `http://<IP>:8765` in Fully Kiosk Browser.
+3. Variante B: Termux auf dem Echo, dort `pkg install python`, Ordner kopieren, `python server.py` per Termux:Boot beim Start, Fully Kiosk auf `http://127.0.0.1:8765`.
+4. Blickrichtung einmal mit dem Kompass am Handy messen und unter „Ausrichten“ eintragen.
+
+## Grenzen
+
+- Kein Kamerabild (Kamera läuft unter LineageOS nicht), deshalb Himmel-Ansicht statt AR.
+- Echo hat keinen Kompass: Richtung wird einmal eingestellt.
+- Flugzeuge ohne ADS-B-Empfänger in der Nähe fehlen. Route kann bei Sonderflügen falsch sein.
