@@ -11,7 +11,7 @@ const COLORS = {
     building: '#393B42', label: '#B5B7BC', halo: '#1E1F23', water2: '#6FA6D8' }
 };
 
-function buildStyle(night){
+export function buildStyle(night, flat){
   const C = COLORS[night ? 'night' : 'day'];
   const name = ['coalesce', ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']];
   const cls = (list) => ['in', ['get', 'class'], ['literal', list]];
@@ -39,8 +39,10 @@ function buildStyle(night){
       ...road('road-major', ['primary', 'trunk'], C.major, C.majorCase, 1.2, 18),
       ...road('road-motorway', ['motorway'], C.motorway, C.motorwayCase, 1.6, 20),
       { id: 'rail', type: 'line', source: 'omt', 'source-layer': 'transportation', filter: cls(['rail', 'transit']), paint: { 'line-color': C.roadCase, 'line-width': w(0.5, 3), 'line-dasharray': [3, 2] } },
-      { id: 'buildings', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 13,
-        paint: { 'fill-extrusion-color': C.building, 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': 0.94, 'fill-extrusion-vertical-gradient': true } },
+      flat
+        ? { id: 'buildings', type: 'fill', source: 'omt', 'source-layer': 'building', minzoom: 14, paint: { 'fill-color': C.building, 'fill-outline-color': C.roadCase } }
+        : { id: 'buildings', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 13,
+            paint: { 'fill-extrusion-color': C.building, 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': 0.94, 'fill-extrusion-vertical-gradient': true } },
       { id: 'water-label', type: 'symbol', source: 'omt', 'source-layer': 'water_name', layout: { 'text-field': name, 'text-font': ['Noto Sans Italic'], 'text-size': 13, 'text-letter-spacing': 0.05 }, paint: { 'text-color': C.water2, 'text-halo-color': C.halo, 'text-halo-width': 1 } },
       { id: 'place-label', type: 'symbol', source: 'omt', 'source-layer': 'place', filter: cls(['suburb', 'town']),
         layout: { 'text-field': name, 'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-transform': 'uppercase', 'text-letter-spacing': 0.14, 'text-max-width': 8 },

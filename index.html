@@ -54,7 +54,11 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .badge{height:28px;min-width:28px;padding:0 8px;border-radius:8px;background:var(--air);display:grid;place-items:center;font-weight:800;font-size:13px;letter-spacing:.02em;color:#fff;box-shadow:0 4px 14px color-mix(in srgb, var(--air) 50%, transparent)}
 .hero-airline{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hero-fl{margin-left:auto;font-size:15px;font-weight:600;color:var(--t2);font-variant-numeric:tabular-nums;white-space:nowrap}
-.codes{display:flex;align-items:flex-end;justify-content:space-between;margin-top:14px}
+.codes{position:relative;display:flex;align-items:flex-end;justify-content:space-between;margin-top:14px}
+.photo{position:absolute;left:50%;top:50%;width:138px;height:92px;margin:-46px 0 0 -69px;border-radius:12px;overflow:hidden;background:rgba(255,255,255,.06);box-shadow:0 8px 24px rgba(0,0,0,.45);opacity:0;transition:opacity .5s}
+.photo.on{opacity:1}
+.photo img{width:100%;height:100%;object-fit:cover;display:block}
+.photo span{position:absolute;left:6px;bottom:4px;font-size:9px;font-weight:600;color:rgba(255,255,255,.85);text-shadow:0 1px 3px rgba(0,0,0,.8)}
 .code{font-size:62px;font-weight:800;letter-spacing:-.035em;line-height:.9;font-variant-numeric:tabular-nums}
 .code span{display:inline-block;animation:roll .55s cubic-bezier(.2,.9,.3,1.2) both}
 @keyframes roll{from{transform:translateY(45%);opacity:0;filter:blur(6px)}to{transform:none;opacity:1;filter:none}}
@@ -130,6 +134,7 @@ input[type=range]{flex:1;accent-color:var(--blue);height:28px}
   .hud{padding:12px 14px} .hud-title{font-size:19px} .hud-sub{font-size:12px}
   .glass{height:34px;font-size:13px;padding:0 11px} .icon-btn{width:34px}
   .hero{padding:12px 14px;border-radius:20px} .code{font-size:40px} .codes{margin-top:8px}
+  .photo{width:96px;height:64px;margin:-32px 0 0 -48px;border-radius:9px} .photo span{display:none}
   .city-row{font-size:12px;margin-top:3px} .track{margin:8px 0 2px;height:24px}
   .facts{display:none} .eta{font-size:13px} .chip{height:22px;font-size:11px}
   .map{display:none}
@@ -367,6 +372,35 @@ function etaText(p, t, st){
 }
 const CHIP = { up: 'Steigflug', down: 'Sinkflug', level: 'Reiseflug' };
 const PLANE_SVG = '<svg viewBox="-12 -12 24 24"><path fill="#fff" d="M0,-10.5 C1,-10.5 1.6,-9 1.6,-7 L1.6,-2.4 L10,2.6 L10,4.8 L1.6,2.4 L1.2,7.2 L4.2,9.4 L4.2,10.8 L0,9.8 L-4.2,10.8 L-4.2,9.4 L-1.2,7.2 L-1.6,2.4 L-10,4.8 L-10,2.6 L-1.6,-2.4 L-1.6,-7 C-1.6,-9 -1,-10.5 0,-10.5 Z" transform="rotate(90)"/></svg>';
+// Umrisse von oben je Bauform, Länge 1, Nase oben. Maße nach echten Typen (A320, B787, A380, ATR 72).
+const SIL_P = {
+  n: { fw: .105, span: .95, le: -.08, rc: .17, sw: .47, tc: .045, eng: [.17], er: [.032, .075], ss: .34, sy: .36, sc: .1 },
+  w: { fw: .1, span: 1.05, le: -.1, rc: .2, sw: .62, tc: .04, eng: [.18], er: [.045, .095], ss: .37, sy: .33, sc: .11 },
+  q: { fw: .1, span: 1.1, le: -.12, rc: .24, sw: .6, tc: .05, eng: [.17, .32], er: [.032, .075], ss: .42, sy: .32, sc: .12 },
+  p: { fw: .1, span: 1.0, le: -.12, rc: .085, sw: .02, tc: .055, eng: [.15], er: [.024, .1], ss: .27, sy: .4, sc: .06, prop: true }
+};
+const SIL = {};
+for (const [k, q] of Object.entries(SIL_P)) {
+  const P = new Path2D(), h = q.fw / 2, semi = q.span / 2;
+  // Rumpf: runde Nase, gerade Röhre, spitzes Heck
+  P.moveTo(0, -.5); P.quadraticCurveTo(h, -.5, h, -.42); P.lineTo(h, .3); P.quadraticCurveTo(h * .6, .46, 0, .5); P.quadraticCurveTo(-h * .6, .46, -h, .3); P.lineTo(-h, -.42); P.quadraticCurveTo(-h, -.5, 0, -.5); P.closePath();
+  // Flügel mit Pfeilung
+  for (const sgn of [1, -1]) {
+    const tipLE = q.le + (semi - h) * q.sw;
+    P.moveTo(sgn * h * .9, q.le); P.lineTo(sgn * semi, tipLE); P.lineTo(sgn * semi, tipLE + q.tc); P.lineTo(sgn * h * .9, q.le + q.rc); P.closePath();
+    const sTip = q.sy + (q.ss / 2) * .55;
+    P.moveTo(sgn * h * .5, q.sy); P.lineTo(sgn * q.ss / 2, sTip); P.lineTo(sgn * q.ss / 2, sTip + q.sc * .45); P.lineTo(sgn * h * .5, q.sy + q.sc); P.closePath();
+    for (const ex of q.eng) { const x = sgn * ex, y = q.le + (ex - h) * q.sw - q.er[1] * .55; P.moveTo(x + q.er[0], y); P.ellipse(x, y, q.er[0], q.er[1], 0, 0, Math.PI * 2); if (q.prop) { P.rect(x - .075, y - q.er[1] - .012, .15, .012); } }
+  }
+  SIL[k] = P;
+}
+const famOf = t => /^(A38|B74|A34)/.test(t || '') ? 'q' : /^(AT[4-7]|DH8)/.test(t || '') ? 'p' : /^(A30|A33|A35|B76|B77|B78)/.test(t || '') ? 'w' : 'n';
+function drawSil(c, p, x, y, angRad, lenPx, fill, stroke){
+  c.save(); c.translate(x, y); c.rotate(angRad); c.scale(lenPx, lenPx);
+  c.fillStyle = fill; c.fill(SIL[famOf(p.type)], 'nonzero');
+  if (stroke) { c.lineWidth = 1.3 / lenPx; c.strokeStyle = stroke; c.stroke(SIL[famOf(p.type)]); }
+  c.restore();
+}
 const PLANE_PATH = new Path2D('M0,-10.5 C1,-10.5 1.6,-9 1.6,-7 L1.6,-2.4 L10,2.6 L10,4.8 L1.6,2.4 L1.2,7.2 L4.2,9.4 L4.2,10.8 L0,9.8 L-4.2,10.8 L-4.2,9.4 L-1.2,7.2 L-1.6,2.4 L-10,4.8 L-10,2.6 L-1.6,-2.4 L-1.6,-7 C-1.6,-9 -1,-10.5 0,-10.5 Z');
 
 // ---------- Himmel ----------
@@ -395,6 +429,7 @@ function resize(){
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
   if (v3) v3.resize(W, H);
   if (m3) m3.resize(W, H);
+  if (m2) m2.resize(W, H);
   resizeMap();
 }
 const EL_MAX = 60;
@@ -485,10 +520,9 @@ function drawSky(now, list, heroP){
         ctx.beginPath(); ctx.arc(x, y, 14 + ph * (40 + loud * 40), 0, 7); ctx.stroke();
       }
     }
-    ctx.save(); ctx.translate(x, y); ctx.rotate(ang + Math.PI / 2); ctx.scale(sc, sc);
-    ctx.globalAlpha = st.audible || isHero ? 1 : 0.55 + near * 0.3;
+    ctx.save(); ctx.globalAlpha = st.audible || isHero ? 1 : 0.55 + near * 0.3;
     ctx.shadowColor = isHero ? 'rgba(255,197,61,.9)' : 'rgba(0,0,0,.45)'; ctx.shadowBlur = isHero ? 16 : 6;
-    ctx.fillStyle = isHero || st.audible ? '#FFC53D' : '#FFFFFF'; ctx.fill(PLANE_PATH);
+    drawSil(ctx, p, x, y, ang + Math.PI / 2, 34 * sc, isHero || st.audible ? '#FFC53D' : '#FFFFFF');
     ctx.restore();
     hits.push({ hex: p.hex, x, y, r: 30 });
     labels.push({ p, st, x, y, near, isHero });
@@ -629,6 +663,40 @@ function draw3D(now, list, heroP){
   drawLabels(labels, fam, []);
   updateHud(list, labels.length, mapMode);
 }
+function drawLite(now, list, heroP){
+  const heard = list.some(it => it.st.audible);
+  if (heard) lastAudible = now;
+  const wantMap = !!m2 && (viewMode === 'map' || (viewMode === 'auto' && !heard && now - lastAudible > 20000));
+  const dt = lastBlendT ? Math.min(0.25, (now - lastBlendT) / 1000) : 1; lastBlendT = now;
+  mapBlend = Math.max(0, Math.min(1, mapBlend + (wantMap ? 1 : -1) * dt / 0.9));
+  if (m2) { m2.setVisible(mapBlend > 0.01); m2.el.style.opacity = mapBlend; }
+  cv.style.opacity = Math.abs(1 - 2 * mapBlend);
+  if (mapBlend < 0.5 || !m2) { drawSky(now, list, heroP); return; }
+  const r = m2.update(list, heroP ? heroP.hex : null, now), fam = getComputedStyle(document.body).fontFamily;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
+  hits = [];
+  const labels = [], items = r.items.filter(it => it.on && (it.st.inRange || (heroP && heroP.hex === it.p.hex))).sort((a, b) => b.st.d - a.st.d);
+  for (const it of items) {
+    const { p, st } = it, isHero = heroP && heroP.hex === p.hex, big = isHero || st.audible;
+    const len = big ? 54 : 34, ang = rad(it.angle);
+    ctx.strokeStyle = r.night ? 'rgba(255,255,255,.35)' : 'rgba(40,50,70,.35)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(it.gx, it.gy); ctx.lineTo(it.x, it.y); ctx.stroke();
+    drawSil(ctx, p, it.gx, it.gy, ang, len, r.night ? 'rgba(0,0,0,.45)' : 'rgba(20,30,45,.16)');
+    if (st.audible) {
+      const loud = Math.max(0, Math.min(1, (st.db - HEAR_DB) / 18));
+      for (let k = 0; k < 3; k++) { const ph = ((now / 1500) + k / 3) % 1;
+        ctx.strokeStyle = `rgba(245,166,35,${(1 - ph) * (0.45 + loud * 0.4)})`; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(it.x, it.y, 18 + ph * (40 + loud * 40), 0, 7); ctx.stroke(); }
+    }
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+    drawSil(ctx, p, it.x, it.y, ang, len, big ? airColor(p) : (r.night ? '#F5F5F7' : '#2B3445'), big ? '#FFFFFF' : (r.night ? null : 'rgba(255,255,255,.7)'));
+    ctx.restore();
+    hits.push({ hex: p.hex, x: it.x, y: it.y, r: 34 });
+    labels.push({ p, st, x: it.x, y: it.y - len * 0.6, near: 1 - Math.min(1, st.d / (S.rad * 1000)), isHero });
+  }
+  drawLabels(labels, fam, []);
+  updateHud(list, labels.length, true);
+}
 function drawCompass3D(fam){
   const hf = Math.min(S.fov, 120) * Math.PI / 180, bandH = Math.max(40, H * 0.075), y0 = H - bandH;
   const g = ctx.createLinearGradient(0, y0 - 20, 0, H); g.addColorStop(0, 'rgba(8,9,12,0)'); g.addColorStop(0.35, 'rgba(8,9,12,.85)'); g.addColorStop(1, 'rgba(8,9,12,.95)');
@@ -647,13 +715,26 @@ const MODE_TXT = { auto: 'Auto', window: 'Fenster', map: '3D-Karte' };
 let viewMode = 'auto';
 try { viewMode = localStorage.getItem('flugfenster-mode') || 'auto'; } catch(e) {}
 const qMode = new URLSearchParams(location.search).get('mode'); if (qMode && MODE_TXT[qMode]) viewMode = qMode;
-function updateModeBtn(){ const b = document.getElementById('modeBtn'); b.hidden = !v3; b.querySelector('span').textContent = MODE_TXT[viewMode]; }
+function updateModeBtn(){ const b = document.getElementById('modeBtn'); b.hidden = !v3 && !m2; b.querySelector('span').textContent = MODE_TXT[viewMode]; }
 document.getElementById('modeBtn').onclick = () => {
   viewMode = { auto: 'window', window: 'map', map: 'auto' }[viewMode];
   try { localStorage.setItem('flugfenster-mode', viewMode); } catch(e) {}
   updateModeBtn();
 };
-if (new URLSearchParams(location.search).get('view') !== '2d') {
+const VIEW = ['3d', '2d'].includes(new URLSearchParams(location.search).get('view')) ? new URLSearchParams(location.search).get('view') : 'lite';
+let m2 = null;
+function loadMapLibre(then){
+  const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css'; document.head.appendChild(css);
+  const js = document.createElement('script'); js.src = 'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js';
+  js.onload = then; js.onerror = () => console.warn('Karte nicht geladen, nur Fensterblick'); document.head.appendChild(js);
+}
+if (VIEW === 'lite') {
+  loadMapLibre(() => import('./map2d.js').then(mm => {
+    try { m2 = mm.create(window.maplibregl, stage, api); m2.resize(W, H); mapBlend = viewMode === 'map' ? 1 : 0; m2.setVisible(mapBlend > 0); updateModeBtn(); }
+    catch (e) { m2 = null; console.warn('Karte nicht möglich (WebGL?), nur Fensterblick', e); }
+  }));
+}
+if (VIEW === '3d') {
   import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js')
     .then(THREE => import('./view3d.js').then(m => {
       try { v3 = m.create(THREE, stage, api); v3.resize(W, H); updateModeBtn(); }
@@ -725,6 +806,18 @@ function pickHero(list, now){
   if (now - heroSince > HERO_CYCLE && view.length > 1) { heroSince = now; return view[(idx + 1) % Math.min(view.length, 4)].p.hex; }
   return heroHex;
 }
+// Echtes Foto genau dieses Flugzeugs über die Kennung
+const photos = new Map();
+function showPhoto(reg){
+  const box = heroEl.querySelector('#hPhoto'); if (!box || !reg) return;
+  const put = ph => { if (!ph || !ph.found || heroEl.querySelector('#hPhoto') !== box) return;
+    box.innerHTML = `<img alt="" src="${esc(ph.url)}"><span>${esc(ph.photographer || '')}</span>`;
+    const img = box.querySelector('img'); img.onload = () => box.classList.add('on'); img.onerror = () => box.remove(); };
+  if (photos.has(reg)) { const ph = photos.get(reg); if (ph && ph.then) ph.then(put); else put(ph); return; }
+  const pr = fetch(`/api/photo?reg=${encodeURIComponent(reg)}`).then(r => r.ok ? r.json() : null).catch(() => null)
+    .then(j => { photos.set(reg, j); return j; });
+  photos.set(reg, pr); pr.then(put);
+}
 function renderHero(list, now){
   const hex = pickHero(list, now), it = list.find(x => x.p.hex === hex);
   heroHex = hex;
@@ -742,7 +835,7 @@ function renderHero(list, now){
     const roll = s => [...s].map((ch, i) => `<span style="animation-delay:${i * 60}ms">${esc(ch)}</span>`).join('');
     heroEl.innerHTML = `
       <div class="hero-top"><div class="badge">${esc(airCode(p))}</div><div class="hero-airline">${esc((r && r.airline) || p.cs || 'Unbekannte Airline')}</div><div class="hero-fl">${esc(flightLabel(p))}</div></div>
-      <div class="codes"><div class="code">${roll(cc[0])}</div><div class="code">${roll(cc[1])}</div></div>
+      <div class="codes"><div class="code">${roll(cc[0])}</div><div class="photo" id="hPhoto"></div><div class="code">${roll(cc[1])}</div></div>
       <div class="city-row"><div>${esc(r ? r.origin.city || r.origin.name || '' : (routes.get(p.cs) === 'pending' ? 'Route wird gesucht' : 'Route unbekannt'))}</div><div>${esc(r ? r.destination.city || r.destination.name || '' : '')}</div></div>
       <div class="track"><div class="rail"></div><div class="done" id="hDone"></div><div class="end a"></div><div class="end b"></div><div class="plane" id="hPlane">${PLANE_SVG}</div></div>
       <div class="hero-status"><div class="chip ${ph}" id="hChip">${CHIP[ph]}</div><div class="eta" id="hEta"></div></div>
@@ -753,6 +846,7 @@ function renderHero(list, now){
         <div class="fact"><b id="hType"></b><span>${esc(p.reg || 'Flugzeug')}</span></div>
       </div>`;
     heroEl.classList.remove('swap'); void heroEl.offsetWidth; heroEl.classList.add('swap');
+    showPhoto(p.reg);
   }
   const prog = t ? t.prog : 0.5;
   const tw = heroEl.querySelector('.track').clientWidth - 12;
@@ -812,9 +906,8 @@ function drawMap(list, heroP){
   for (const { p, st } of list) {
     const [x, y] = toPx(st.lat, st.lon); if (x < -20 || y < -20 || x > MW + 20 || y > MH + 20) continue;
     const isHero = heroP && heroP.hex === p.hex;
-    mctx.save(); mctx.translate(x, y); mctx.rotate(rad(p.track || 0)); mctx.scale(isHero ? 0.95 : 0.7, isHero ? 0.95 : 0.7);
-    mctx.shadowColor = 'rgba(0,0,0,.7)'; mctx.shadowBlur = 4;
-    mctx.fillStyle = isHero || st.audible ? '#FFC53D' : st.inView ? '#FFFFFF' : 'rgba(255,255,255,.45)'; mctx.fill(PLANE_PATH); mctx.restore();
+    mctx.save(); mctx.shadowColor = 'rgba(0,0,0,.7)'; mctx.shadowBlur = 4;
+    drawSil(mctx, p, x, y, rad(p.track || 0), isHero ? 24 : 17, isHero || st.audible ? '#FFC53D' : st.inView ? '#FFFFFF' : 'rgba(255,255,255,.45)'); mctx.restore();
   }
   mctx.fillStyle = '#0A84FF'; mctx.strokeStyle = '#fff'; mctx.lineWidth = 2.5;
   mctx.beginPath(); mctx.arc(MW / 2, MH / 2, 5.5, 0, 7); mctx.fill(); mctx.stroke();
@@ -855,7 +948,7 @@ function tick(force){
   const now = Date.now(), list = [...planes.values()].map(p => ({ p, st: stateOf(p, now) }));
   if (force || now - lastSlow > 1000) { renderHero(list, now); renderList(list); lastSlow = now; }
   const heroP = heroHex ? planes.get(heroHex) : null;
-  if (v3) draw3D(now, list, heroP); else drawSky(now, list, heroP);
+  if (v3) draw3D(now, list, heroP); else if (VIEW === 'lite') drawLite(now, list, heroP); else drawSky(now, list, heroP);
   drawMap(list, heroP);
 }
 function frame(t){ if (t - lastFrame > 66) { lastFrame = t; tick(false); } requestAnimationFrame(frame); }
