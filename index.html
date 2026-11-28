@@ -34,7 +34,10 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .clock{font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .icon-btn{width:40px;padding:0;justify-content:center;transition:transform .15s}
 #modeBtn{transition:transform .15s} #modeBtn:active{transform:scale(.94)} #modeBtn[hidden]{display:none}
-.stage canvas.gl{z-index:0} .stage #sky{z-index:1} .hud,.banner{z-index:2}
+.stage canvas.gl{z-index:0;transition:opacity .25s} .stage #sky{z-index:2} .hud,.banner{z-index:3}
+.stage .map3d{position:absolute;inset:0;z-index:1;opacity:0;pointer-events:none}
+.stage::after{content:'';position:absolute;left:0;right:0;top:0;height:130px;z-index:2;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.42),rgba(0,0,0,0))}
+.stage .map3d canvas{position:static}
 .icon-btn:active{transform:scale(.92)}
 .icon-btn svg{width:18px;height:18px}
 .banner{position:absolute;left:50%;bottom:70px;transform:translateX(-50%);background:rgba(255,69,58,.2);color:#FF8A80;font-size:13px;font-weight:600;padding:8px 14px;border-radius:14px;display:none;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
@@ -391,6 +394,7 @@ function resize(){
   const r = stage.getBoundingClientRect(); W = r.width; H = r.height;
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
   if (v3) v3.resize(W, H);
+  if (m3) m3.resize(W, H);
   resizeMap();
 }
 const EL_MAX = 60;
@@ -570,9 +574,11 @@ function updateHud(list, nView, mapMode){
 }
 
 // ---------- 3D ----------
-let v3 = null, lastBg = 0;
+let v3 = null, m3 = null, lastBg = 0, mapBlend = 0, lastAudible = 0, lastBlendT = 0;
 const api = {
-  S: () => S, airColor,
+  S: () => S, airColor, move,
+  airlineName: p => { const r = routeOf(p); return r && r.airline ? r.airline : ''; },
+  isNight: () => sunPos(nowDate(), S.lat, S.lon).alt < -2,
   enu(lat, lon, h){                                    // Meter Ost/Nord um dich, Erdkrümmung als Absenkung
     const north = (lat - S.lat) * 110574, east = (lon - S.lon) * 111320 * Math.cos(rad(S.lat)), d = Math.hypot(north, east);
     return { x: east, z: -north, drop: d * d / (2 * R_EARTH * 1.15) };
@@ -582,8 +588,17 @@ function draw3D(now, list, heroP){
   const sun = sunPos(nowDate(), S.lat, S.lon), night = Math.max(0, Math.min(1, (-sun.alt - 4) / 10));
   const [cTop, cMid, cBot] = skyColors(sun.alt);
   if (now - lastBg > 2000) { stage.style.background = `linear-gradient(180deg, ${cTop} 0%, ${cMid} 48%, ${cBot} 82%)`; lastBg = now; }
-  const r = v3.render(list, heroP ? heroP.hex : null, now, { sun, night, horizon: cBot });
-  const mapMode = r.mapBlend > 0.5, fam = getComputedStyle(document.body).fontFamily;
+  const sky = { sun, night, horizon: cBot }, heard = list.some(it => it.st.audible);
+  if (heard) lastAudible = now;
+  const wantMap = !!m3 && (viewMode === 'map' || (viewMode === 'auto' && !heard && now - lastAudible > 20000));
+  const dt = lastBlendT ? Math.min(0.25, (now - lastBlendT) / 1000) : 1; lastBlendT = now;
+  mapBlend = Math.max(0, Math.min(1, mapBlend + (wantMap ? 1 : -1) * dt / 0.9));
+  const mapMode = mapBlend > 0.5;
+  m3 && m3.setVisible(mapBlend > 0.01); v3.setVisible(mapBlend < 0.99);
+  if (m3) m3.el && (m3.el.style.opacity = mapBlend);
+  const rw = mapBlend < 0.99 ? v3.render(list, heroP ? heroP.hex : null, now, sky) : { items: [] };
+  const rm = m3 && mapBlend > 0.01 ? m3.update(list, heroP ? heroP.hex : null, now, sky) : { items: [] };
+  const r = mapMode ? rm : rw, fam = getComputedStyle(document.body).fontFamily;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
   hits = [];
   const labels = [];
@@ -636,13 +651,21 @@ function updateModeBtn(){ const b = document.getElementById('modeBtn'); b.hidden
 document.getElementById('modeBtn').onclick = () => {
   viewMode = { auto: 'window', window: 'map', map: 'auto' }[viewMode];
   try { localStorage.setItem('flugfenster-mode', viewMode); } catch(e) {}
-  if (v3) v3.setMode(viewMode); updateModeBtn();
+  updateModeBtn();
 };
 if (new URLSearchParams(location.search).get('view') !== '2d') {
   import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js')
     .then(THREE => import('./view3d.js').then(m => {
-      try { v3 = m.create(THREE, stage, api); v3.setMode(viewMode); v3.resize(W, H); updateModeBtn(); }
-      catch (e) { v3 = null; console.warn('3D nicht möglich, bleibe bei 2D', e); }
+      try { v3 = m.create(THREE, stage, api); v3.resize(W, H); updateModeBtn(); }
+      catch (e) { v3 = null; console.warn('3D nicht möglich, bleibe bei 2D', e); return; }
+      // Apple-Maps-artige Karte mit MapLibre
+      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css'; document.head.appendChild(css);
+      const js = document.createElement('script'); js.src = 'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js';
+      js.onload = () => import('./map3d.js').then(mm => {
+        try { m3 = mm.create(window.maplibregl, THREE, stage, api); m3.resize(W, H); mapBlend = viewMode === 'map' ? 1 : 0; m3.setVisible(mapBlend > 0); }
+        catch (e) { m3 = null; console.warn('Karte nicht möglich', e); }
+      });
+      document.head.appendChild(js);
     }))
     .catch(e => console.warn('3D nicht geladen, bleibe bei 2D', e));
 }
@@ -712,7 +735,7 @@ function renderHero(list, now){
     return;
   }
   const { p, st } = it, r = routeOf(p), cc = codes(p) || ['···', '···'], t = trip(p, st), ph = phase(p);
-  const key = hex + '|' + cc.join('-');
+  const key = hex + '|' + cc.join('-') + '|' + (routes.get(p.cs) === 'pending');
   if (heroKey !== key) {
     heroKey = key;
     heroEl.style.setProperty('--air', airColor(p));
@@ -720,7 +743,7 @@ function renderHero(list, now){
     heroEl.innerHTML = `
       <div class="hero-top"><div class="badge">${esc(airCode(p))}</div><div class="hero-airline">${esc((r && r.airline) || p.cs || 'Unbekannte Airline')}</div><div class="hero-fl">${esc(flightLabel(p))}</div></div>
       <div class="codes"><div class="code">${roll(cc[0])}</div><div class="code">${roll(cc[1])}</div></div>
-      <div class="city-row"><div>${esc(r ? r.origin.city || r.origin.name || '' : 'Route wird gesucht')}</div><div>${esc(r ? r.destination.city || r.destination.name || '' : '')}</div></div>
+      <div class="city-row"><div>${esc(r ? r.origin.city || r.origin.name || '' : (routes.get(p.cs) === 'pending' ? 'Route wird gesucht' : 'Route unbekannt'))}</div><div>${esc(r ? r.destination.city || r.destination.name || '' : '')}</div></div>
       <div class="track"><div class="rail"></div><div class="done" id="hDone"></div><div class="end a"></div><div class="end b"></div><div class="plane" id="hPlane">${PLANE_SVG}</div></div>
       <div class="hero-status"><div class="chip ${ph}" id="hChip">${CHIP[ph]}</div><div class="eta" id="hEta"></div></div>
       <div class="facts">

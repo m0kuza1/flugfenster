@@ -17,7 +17,10 @@ Feste Werte per Link gehen auch: `?lat=13.7466&lon=100.5347&dir=90&fov=100&rad=3
 - Flugzeuge: adsb.lol (frei, ohne Schlüssel). Der Server reicht die Abfrage weiter, weil adsb.lol keinen direkten Browser-Abruf erlaubt.
 - Route: adsbdb.com über das Rufzeichen. Das ist die übliche Route der Flugnummer, nicht immer der heutige Flug.
 - Alle 10 Sekunden neu, dazwischen werden die Positionen weitergerechnet.
-- Karte: Esri World Dark Gray (frei, ohne Schlüssel). Schrift: Inter Tight von Google Fonts.
+- Kleine Karte rechts: Esri World Dark Gray. Große 3D-Karte: MapLibre 4.7.1 mit OpenFreeMap-Vektorkacheln (frei, ohne Schlüssel), eigener Apple-Maps-artiger Stil in `map3d.js`, tags hell, nachts dunkel.
+- 3D: three.js 0.160. `view3d.js` Fensterblick, `planes3d.js` Flugzeugtypen mit Airline-Lackierung (nur Farben, keine Logos), `modelle.html` zeigt alle Modelle zum Prüfen.
+- Ansicht oben umschalten: Auto (Fenster, wenn etwas zu hören ist, sonst nach 20 s Karte), Fenster, 3D-Karte. `?view=2d` erzwingt die einfache 2D-Ansicht für schwache Geräte.
+- Schrift: Inter Tight von Google Fonts.
 - „Zu hören“ ist eine Schätzung: Lautstärke aus Luftlinie, Steigflug (+7 dB) und Größe (+3 dB), hörbar ab etwa 52 dB. Grenze `HEAR_DB` in `index.html`.
 - Testzeit setzen: `&t=2026-11-29T15:30:00Z` (für Tag, Dämmerung, Nacht).
 

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flugzeugmodelle</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;800&display=swap" rel="stylesheet">
+<style>html,body{margin:0;height:100%;background:#0b0d12;overflow:hidden}canvas{display:block;width:100%;height:100%}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js';
+import { createPlaneFactory } from './planes3d.js';
+await document.fonts.ready;
+const cv = document.getElementById('c'), r = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
+r.setPixelRatio(Math.min(2, devicePixelRatio)); r.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#9CC8F0');
+scene.add(new THREE.HemisphereLight(0xdbe8ff, 0x445066, 1.3));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(40, 80, -30); scene.add(sun);
+const F = createPlaneFactory(THREE);
+const list = [['THA350', 'A359', 'Thai Airways International'], ['AIQ3125', 'A20N', 'Thai AirAsia'], ['UAE384', 'A388', 'Emirates'],
+  ['BKP231', 'A319', 'Bangkok Airways'], ['SIA978', 'B78X', 'Singapore Airlines'], ['NOK312', 'B738', 'Nok Air'],
+  ['QTR830', 'B77W', 'Qatar Airways'], ['IGO1079', 'A21N', 'IndiGo'], ['BKP141', 'AT76', 'Bangkok Airways']];
+const q = new URLSearchParams(location.search), yaw = parseFloat(q.get('yaw') || '35');
+list.forEach(([cs, type, name], i) => {
+  const m = F.make({ cs, type }, name, '#888');
+  const col = i % 3, row = Math.floor(i / 3);
+  m.body.position.set((col - 1) * 95, (1 - row) * 45, 0);
+  m.body.rotation.set(0.18, yaw * Math.PI / 180, 0);
+  scene.add(m.body);
+});
+const cam = new THREE.PerspectiveCamera(30, 1, 1, 2000); cam.position.set(0, 60, 330); cam.lookAt(0, 0, 0);
+function size(){ r.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+size(); addEventListener('resize', size);
+(function loop(){ r.render(scene, cam); requestAnimationFrame(loop); })();
+</script>
+</body>
+</html>
