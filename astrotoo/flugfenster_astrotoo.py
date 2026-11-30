@@ -433,6 +433,29 @@ def side_plane(d, cx, cy, size, angle, fill):
                     (cy + (x * math.sin(a) + y * math.cos(a)) * k) * SS) for x, y in poly], fill=fill)
 
 
+ICONS = HERE / "icons"
+_icache = {}
+
+
+def muc_icon(img, name, x, cy, h, level=False):
+    """Echte An-/Abflug-Symbole von munich-airport.de (aus deren SVG-Sprite, als PNG gerendert)."""
+    key = (name, h, level)
+    if key not in _icache:
+        try:
+            ic = Image.open(ICONS / f"muc-{name}.png").convert("RGBA")
+            if level:                                   # Reiseflug: Abflug-Symbol waagerecht gedreht
+                ic = ic.rotate(-28, resample=Image.BICUBIC, expand=True)
+                ic = ic.crop(ic.getbbox())
+            hh = int(h * SS)
+            _icache[key] = ic.resize((int(ic.width * hh / ic.height), hh), Image.LANCZOS)
+        except OSError:
+            _icache[key] = None
+    ic = _icache[key]
+    if ic is not None:
+        img.alpha_composite(ic, (int(x * SS), int(cy * SS - ic.height / 2)))
+    return img
+
+
 def backdrop_light():
     N = W * SS
     img = Image.new("RGBA", (N, N), M_BG + (255,))
@@ -492,10 +515,10 @@ def render_muc(a, st, rt, count):
         plane_icon(d, xm, yb, 20, 90, (255, 255, 255, 255))
     else:
         spaced(d, (40, 222), "KEINE ROUTE ZU DIESEM RUFZEICHEN", dfont(13), M_GREY + (255,), 1.3)
-    ph = 20 if st["vs"] > 2.5 else -20 if st["vs"] < -2.5 else 0
-    side_plane(d, 52, 286, 26, ph, M_BLUE + (255,))
-    spaced(d, (74, 287), eta.upper()[:26], dfont(16), M_NAVY + (255,), 1.4)
+    spaced(d, (86, 287), eta.upper()[:26], dfont(16), M_NAVY + (255,), 1.4)
     img = Image.alpha_composite(img, L)
+    landing = st["vs"] < -2.5 or eta.startswith(("Landet", "Zwischenlandung"))
+    img = muc_icon(img, "arrival" if landing else "departure", 40, 286, 24 if landing else 22)
     if st["audible"]:
         img = soft(img, (322, 272, 444, 302), 15, M_BLUE, 150, 8)
         L = layer(); d = ImageDraw.Draw(L)
