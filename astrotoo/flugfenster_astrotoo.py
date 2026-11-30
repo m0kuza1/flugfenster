@@ -322,45 +322,91 @@ def render(a, st, rt, count):
     return img.convert("RGB").resize((W, W), Image.LANCZOS)
 
 
-# ---------- Stil „MUC“: Farben und Muster des neuen Münchner Flughafen-Auftritts, Aufbau wie Flighty ----------
-M_NAVY, M_DEEP, M_LAV, M_BLUSH, M_OCHRE, M_CREAM = (28, 32, 66), (17, 20, 42), (201, 199, 233), (236, 214, 219), (226, 150, 46), (246, 240, 230)
+# ---------- Stil „MUC“: hell wie munich-airport.de (Farben dort ausgelesen), Leuchten und Karten wie Flighty ----------
+M_NAVY, M_BLUE, M_LAV, M_PALE, M_GREY, M_BG = (37, 41, 64), (62, 69, 168), (192, 195, 240), (236, 237, 249), (110, 112, 128), (247, 247, 251)
+M_TIME = "#252940"                      # Farbe der Uhrzeit, die das Gerät selbst zeichnet
 DIN = "/System/Library/Fonts/Supplemental/DIN Alternate Bold.ttf"
-DINC = "/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf"
 LOGOS = HERE / "logos"
 
 
-def dfont(size, cond=False):
-    key = ("din", size, cond)
+def dfont(size):
+    key = ("din", size)
     if key not in _fcache:
         try:
-            _fcache[key] = ImageFont.truetype(DINC if cond else DIN, size * SS)
+            _fcache[key] = ImageFont.truetype(DIN, size * SS)
         except OSError:
             _fcache[key] = font(size, "Bold")
     return _fcache[key]
 
 
 def spaced(d, xy, s, f, fill, track=1.5, anchor="l"):
-    """Großbuchstaben mit Sperrung, wie die Beschriftungen im Münchner Auftritt."""
+    """Großbuchstaben mit Sperrung, wie die Reiter „ANKÜNFTE / ABFLÜGE“ auf der Webseite."""
     x, y = xy[0] * SS, xy[1] * SS
     w = sum(f.getlength(c) for c in s) + track * SS * (len(s) - 1)
     if anchor == "r":
         x -= w
+    elif anchor == "m":
+        x -= w / 2
     for c in s:
         d.text((x, y), c, font=f, fill=fill, anchor="lm")
         x += f.getlength(c) + track * SS
 
 
-def logo_tile(img, a, rt, x, y, size):
-    """Airline-Logo auf heller Kachel; fehlt es, steht der Airline-Code darauf."""
-    icao = (a.get("flight") or "")[:3].upper()
-    L = layer(); d = ImageDraw.Draw(L)
-    d.rounded_rectangle((x * SS, y * SS, (x + size) * SS, (y + size) * SS), radius=14 * SS, fill=M_CREAM + (255,))
-    img = Image.alpha_composite(img, L)
+def soft(img, box, radius, color, alpha, blur, dy=0):
+    """Weicher Schatten oder Schein (Flighty-Look)."""
+    L = layer()
+    x0, y0, x1, y1 = box
+    ImageDraw.Draw(L).rounded_rectangle((x0 * SS, (y0 + dy) * SS, x1 * SS, (y1 + dy) * SS), radius=radius * SS,
+                                        fill=color + (alpha,))
+    return Image.alpha_composite(img, L.filter(ImageFilter.GaussianBlur(blur * SS)))
+
+
+def card(img, box, radius=22, shadow=True):
+    if shadow:
+        img = soft(img, box, radius, M_NAVY, 34, 14, dy=6)
+    L = layer()
+    ImageDraw.Draw(L).rounded_rectangle(tuple(v * SS for v in box), radius=radius * SS, fill=(255, 255, 255, 255))
+    return Image.alpha_composite(img, L)
+
+
+LOGO_SRC = ["https://raw.githubusercontent.com/Jxck-S/airline-logos/main/flightaware_logos/{}.png",
+            "https://raw.githubusercontent.com/Jxck-S/airline-logos/main/radarbox_logos/{}.png"]
+
+
+def fetch_logo(icao):
+    """Logo einmalig aus der öffentlichen Sammlung Jxck-S/airline-logos holen und lokal ablegen (nur privat)."""
+    if not re.fullmatch(r"[A-Z]{3}", icao or ""):
+        return None
     path = LOGOS / f"{icao}.png"
+    miss = LOGOS / f"{icao}.fehlt"
     if path.is_file():
+        return path
+    if miss.is_file() and time.time() - miss.stat().st_mtime < 7 * 86400:
+        return None
+    LOGOS.mkdir(exist_ok=True)
+    for url in LOGO_SRC:
+        try:
+            req = urllib.request.Request(url.format(icao), headers={"User-Agent": "flugfenster/0.1"})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                data = r.read(300000)
+            Image.open(io.BytesIO(data)).verify()
+            path.write_bytes(data)
+            return path
+        except Exception:
+            continue
+    miss.write_text("")
+    return None
+
+
+def logo_tile(img, a, rt, x, y, size):
+    """Nur das Airline-Logo. Liegt keins vor, steht der Airline-Code dort."""
+    img = card(img, (x, y, x + size, y + size), 16)
+    icao = (a.get("flight") or "")[:3].upper()
+    path = fetch_logo(icao)
+    if path:
         try:
             lg = Image.open(path).convert("RGBA")
-            box = int((size - 14) * SS)
+            box = int((size - 12) * SS)
             lg.thumbnail((box, box), Image.LANCZOS)
             img.alpha_composite(lg, (int((x + size / 2) * SS - lg.width / 2), int((y + size / 2) * SS - lg.height / 2)))
             return img
@@ -369,101 +415,112 @@ def logo_tile(img, a, rt, x, y, size):
     code = ((rt or {}).get("iata") or icao or "?")
     m = re.match(r"^([A-Z]{2}|[A-Z]\d|\d[A-Z])\d", code)
     code = m.group(1) if m else code[:3]
-    d = ImageDraw.Draw(img)
-    d.text(((x + size / 2) * SS, (y + size / 2 + 2) * SS), code, font=dfont(26), fill=M_NAVY, anchor="mm")
+    ImageDraw.Draw(img).text(((x + size / 2) * SS, (y + size / 2 + 2) * SS), code, font=dfont(28), fill=M_NAVY, anchor="mm")
     return img
 
 
-def zigzag(d, y0, h):
-    """Ocker-Band mit hellem Zickzack (an das „M“-Muster angelehnt)."""
-    d.rectangle((0, y0 * SS, W * SS, (y0 + h) * SS), fill=M_OCHRE)
-    step, pad = 26, 5
-    pts, x, up = [], -step, True
-    while x <= W + step:
-        pts.append((x * SS, (y0 + (pad if up else h - pad)) * SS))
-        x += step / 2
-        up = not up
-    d.line(pts, fill=M_CREAM, width=4 * SS, joint="curve")
+def side_plane(d, cx, cy, size, angle, fill):
+    """Flieger von der Seite als Piktogramm, Nase rechts; angle > 0 steigt, < 0 sinkt."""
+    parts = [
+        [(-11, -0.9), (8.5, -1.3), (11, -0.2), (11, 0.4), (8.5, 1.3), (-10, 1.3), (-11.5, 0.6)],   # Rumpf
+        [(-1.5, 0.6), (3.5, 0.6), (-3.5, 6.5), (-6.2, 6.5)],                                         # Flügel
+        [(-8.6, -0.8), (-11.3, -6.2), (-12.6, -6.2), (-11.4, -0.6)],                                  # Leitwerk
+        [(-11, 0.2), (-7.5, 0.2), (-10.5, 2.8), (-12.2, 2.8)],                                       # Höhenruder
+    ]
+    a, k = math.radians(-angle), size / 24
+    for poly in parts:
+        d.polygon([((cx + (x * math.cos(a) - y * math.sin(a)) * k) * SS,
+                    (cy + (x * math.sin(a) + y * math.cos(a)) * k) * SS) for x, y in poly], fill=fill)
+
+
+def backdrop_light():
+    N = W * SS
+    img = Image.new("RGBA", (N, N), M_BG + (255,))
+    glow = Image.new("L", (N, N), 0)
+    gd = ImageDraw.Draw(glow)
+    gd.ellipse((int(N * .5), -int(N * .3), int(N * 1.3), int(N * .4)), fill=170)      # Lavendel-Schein oben rechts
+    gd.ellipse((-int(N * .4), int(N * .55), int(N * .5), int(N * 1.3)), fill=90)      # zarter Schein unten links
+    glow = glow.filter(ImageFilter.GaussianBlur(60 * SS))
+    img = Image.composite(Image.new("RGBA", (N, N), M_LAV + (255,)), img, glow)
+    d = ImageDraw.Draw(img)                                                            # Kopflinie wie auf der Webseite
+    d.rectangle((0, 0, N, 6 * SS), fill=M_NAVY)
+    d.rectangle((int(N * 0.68), 0, N, 6 * SS), fill=M_LAV)
+    return img
 
 
 def render_muc(a, st, rt, count):
-    N = W * SS
-    g = Image.linear_gradient("L").resize((N, N))
-    img = Image.composite(Image.new("RGB", (N, N), M_DEEP), Image.new("RGB", (N, N), M_NAVY), g).convert("RGBA")
-    L = layer(); d = ImageDraw.Draw(L)
-    zigzag(d, 452, 28)
-    img = Image.alpha_composite(img, L)
-
+    img = backdrop_light()
     if a is None:
         L = layer(); d = ImageDraw.Draw(L)
-        spaced(d, (28, 44), "FLUGFENSTER", dfont(15), M_LAV + (255,), 2)
-        d.text((28 * SS, 150 * SS), "Gerade ruhig", font=dfont(58), fill=WHITE)
-        spaced(d, (30, 236), (f"{count} FLUGZEUGE IM UMKREIS" if count else "KEIN FLUGZEUG IM UMKREIS"), dfont(16), M_BLUSH + (255,), 1.5)
+        spaced(d, (28, 46), "FLUGFENSTER", dfont(14), M_BLUE + (255,), 2)
+        d.text((26 * SS, 160 * SS), "Gerade ruhig", font=dfont(58), fill=M_NAVY)
+        spaced(d, (28, 246), (f"{count} FLUGZEUGE IM UMKREIS" if count else "KEIN FLUGZEUG IM UMKREIS"), dfont(15), M_GREY + (255,), 1.5)
         return Image.alpha_composite(img, L).convert("RGB").resize((W, W), Image.LANCZOS)
 
-    img = logo_tile(img, a, rt, 24, 22, 64)
-    eta, prog = eta_text(st, rt)
-
-    # Glas-Karte für Status und Fortschritt
+    img = logo_tile(img, a, rt, 22, 24, 68)
     L = layer(); d = ImageDraw.Draw(L)
-    d.rounded_rectangle((20 * SS, 286 * SS, 460 * SS, 362 * SS), radius=20 * SS, fill=M_LAV + (46,))
+    d.text((106 * SS, 26 * SS), flight_label(a, rt), font=dfont(46), fill=M_NAVY)
+    typ = "  /  ".join(x for x in (a.get("t") or "", a.get("r") or "") if x)
+    if typ:
+        spaced(d, (108, 82), typ.upper(), dfont(13), M_GREY + (255,), 1.4)
     img = Image.alpha_composite(img, L)
 
+    # Hauptkarte: Route, Fortschritt, Status
+    img = card(img, (16, 112, 464, 318), 26)
+    eta, prog = eta_text(st, rt)
+    p = prog if prog is not None else 0.5
+    x0, x1, yb = 40, 440, 236
+    xm = x0 + (x1 - x0) * p
+    img = soft(img, (x0, yb - 5, xm, yb + 5), 5, M_BLUE, 150, 9)                       # Leuchten unter dem Balken
+    img = soft(img, (xm - 22, yb - 22, xm + 22, yb + 22), 22, M_BLUE, 120, 10)         # Schein um den Flieger
     L = layer(); d = ImageDraw.Draw(L)
-    airline = ((rt or {}).get("airline") or "").upper()
-    for cut in (" INTERNATIONAL", " AIRLINES", " AIRWAYS"):
-        if dfont(13).getlength(airline) / SS + 1.6 * len(airline) > 200:
-            airline = airline.replace(cut, "")
-    while airline and dfont(13).getlength(airline) / SS + 1.6 * len(airline) > 200:
-        airline = airline[:-1]
-    spaced(d, (102, 36), airline, dfont(13), M_LAV + (255,), 1.6)   # rechts oben bleibt frei für die Uhrzeit
-    label = flight_label(a, rt)
-    d.text((101 * SS, 48 * SS), label, font=dfont(44), fill=WHITE)
-    typ = "  /  ".join(x for x in (a.get("t") or "", a.get("r") or "") if x)
-
-    # Route groß wie auf der Abflugtafel
     if rt:
         o, de = rt["origin"], rt["destination"]
         oc, dc = o.get("iata") or o.get("icao") or "?", de.get("iata") or de.get("icao") or "?"
-        fc = dfont(84)
-        d.text((22 * SS, 112 * SS), oc, font=fc, fill=WHITE)
-        d.text((458 * SS, 112 * SS), dc, font=fc, fill=WHITE, anchor="ra")
-        spaced(d, (26, 206), city(o).upper(), dfont(14), M_BLUSH + (255,), 1.4)
-        spaced(d, (456, 206), city(de).upper(), dfont(14), M_BLUSH + (255,), 1.4, "r")
-        cx = 240
-        plane_icon(d, cx, 154, 30, 90, M_OCHRE + (255,))
+        d.text((36 * SS, 122 * SS), oc, font=dfont(78), fill=M_NAVY)
+        d.text((444 * SS, 122 * SS), dc, font=dfont(78), fill=M_NAVY, anchor="ra")
+        spaced(d, (40, 206), city(o).upper(), dfont(14), M_GREY + (255,), 1.4)
+        spaced(d, (440, 206), city(de).upper(), dfont(14), M_GREY + (255,), 1.4, "r")
     else:
-        d.text((24 * SS, 130 * SS), "Route unbekannt", font=dfont(40), fill=M_LAV)
-    if typ:
-        spaced(d, (26, 236), typ.upper(), dfont(13), M_LAV + (200,), 1.4)
-
-    # Status und Fortschritt in der Karte
-    spaced(d, (40, 310), eta.upper()[:30], fit(eta.upper(), 18, "Bold", 300) if False else dfont(18), WHITE, 1.2)
+        d.text((36 * SS, 140 * SS), "Route unbekannt", font=dfont(40), fill=M_GREY)
+    d.rounded_rectangle((x0 * SS, (yb - 3) * SS, x1 * SS, (yb + 3) * SS), radius=3 * SS, fill=M_PALE + (255,))
+    d.rounded_rectangle((x0 * SS, (yb - 3) * SS, xm * SS, (yb + 3) * SS), radius=3 * SS, fill=M_BLUE + (255,))
+    d.ellipse(((xm - 17) * SS, (yb - 17) * SS, (xm + 17) * SS, (yb + 17) * SS), fill=M_NAVY + (255,))
+    plane_icon(d, xm, yb, 20, 90, (255, 255, 255, 255))
+    ph = 20 if st["vs"] > 2.5 else -20 if st["vs"] < -2.5 else 0
+    side_plane(d, 52, 286, 26, ph, M_BLUE + (255,))
+    spaced(d, (74, 287), eta.upper()[:26], dfont(16), M_NAVY + (255,), 1.4)
+    img = Image.alpha_composite(img, L)
     if st["audible"]:
-        d.rounded_rectangle((330 * SS, 296 * SS, 444 * SS, 324 * SS), radius=14 * SS, fill=M_OCHRE + (255,))
+        img = soft(img, (322, 272, 444, 302), 15, M_BLUE, 150, 8)
+        L = layer(); d = ImageDraw.Draw(L)
+        d.rounded_rectangle((322 * SS, 272 * SS, 444 * SS, 302 * SS), radius=15 * SS, fill=M_NAVY + (255,))
         for r in (4, 8, 12):
-            d.arc(((344 - r) * SS, (310 - r) * SS, (344 + r) * SS, (310 + r) * SS), -50, 50, fill=M_DEEP, width=2 * SS)
-        spaced(d, (360, 311), "ZU HÖREN", dfont(13), M_DEEP + (255,), 1.2)
-    x0, x1, yb = 40, 440, 342
-    p = prog if prog is not None else 0.5
-    d.rounded_rectangle((x0 * SS, (yb - 3) * SS, x1 * SS, (yb + 3) * SS), radius=3 * SS, fill=(255, 255, 255, 60))
-    xm = x0 + (x1 - x0) * p
-    d.rounded_rectangle((x0 * SS, (yb - 3) * SS, xm * SS, (yb + 3) * SS), radius=3 * SS, fill=M_OCHRE + (255,))
-    d.ellipse(((xm - 8) * SS, (yb - 8) * SS, (xm + 8) * SS, (yb + 8) * SS), fill=WHITE)
+            d.arc(((338 - r) * SS, (287 - r) * SS, (338 + r) * SS, (287 + r) * SS), -50, 50, fill=WHITE, width=2 * SS)
+        spaced(d, (354, 288), "ZU HÖREN", dfont(13), WHITE, 1.2)
+        img = Image.alpha_composite(img, L)
 
-    # Werte unten
+    # Werte in drei kleinen Karten
     facts = [("HÖHE", f"{de0(round(st['h'] / 10) * 10)} m"), ("ENTFERNUNG", km_text(st["d"])),
              ("RICHTUNG", DIRS8[round(st["b"] / 45) % 8])]
+    for i in range(3):
+        x = 16 + i * 152
+        img = card(img, (x, 336, x + 144, 456), 22)
+    L = layer(); d = ImageDraw.Draw(L)
     for i, (kx, v) in enumerate(facts):
-        x = 28 + i * 148
-        spaced(d, (x, 384), kx, dfont(12), M_LAV + (255,), 1.6)
-        d.text((x * SS, 398 * SS), v, font=dfont(28), fill=WHITE)
+        x = 32 + i * 152
+        spaced(d, (x, 362), kx, dfont(12), M_BLUE + (255,), 1.5)
+        d.text((x * SS, 384 * SS), v, font=fit(v, 30, "Bold", 116) if dfont(30).getlength(v) / SS > 116 else dfont(30), fill=M_NAVY)
     img = Image.alpha_composite(img, L)
     return img.convert("RGB").resize((W, W), Image.LANCZOS)
 
 
 STYLES = {"muc": lambda *x: render_muc(*x), "modern": lambda *x: render(*x)}
 STYLE = "muc"
+
+
+def time_color():
+    return M_TIME if STYLE == "muc" else "#FFFFFF"
 
 
 def draw(a, st, rt, count):
@@ -511,9 +568,13 @@ class Astrotoo:
         meta = {"Command": "Device/CreateLocalClock", "ReturnCode": 0, "ClockName": CLOCK_NAME,
                 "DialAssets": "image",
                 "ItemList": [{"disp": 4, "font": 28, "x": TIME_BOX[0], "y": TIME_BOX[1], "w": TIME_BOX[2],
-                              "h": TIME_BOX[3], "size": 34, "alig": 1, "color_1": "#FFFFFF",
+                              "h": TIME_BOX[3], "size": 34, "alig": 1, "color_1": time_color(),
                               "color_2": "#000000", "item_id": "ff_time", "image_addr": ""}]}
         return self.multipart("/create_local_clock", meta, f"ff_{int(time.time())}.jpg", data)
+
+    def time_color(self, clock_id, color):
+        return self.cmd("Device/PatchLocalClockInfo", ClockId=clock_id,
+                        ItemPatchList=[{"index": 0, "patch": {"color_1": color}}])
 
     def replace_bg(self, clock_id, data):
         meta = {"Command": "Device/ReplaceClockDialBgFile", "ClockId": clock_id}
@@ -576,6 +637,12 @@ def main():
 
     dev = Astrotoo(args.ip)
     state = load_state()
+    if state.get("clock_id") and state.get("time_color") != time_color():
+        r = dev.time_color(state["clock_id"], time_color())
+        print(f"Uhrzeit-Farbe {time_color()}: {r.get('ReturnCode')} {r.get('ReturnMessage', '')}", flush=True)
+        if r.get("ReturnCode") == 0:
+            state["time_color"] = time_color()
+            save_state(state)
     last_key, last_push = None, 0.0
     while True:
         try:
