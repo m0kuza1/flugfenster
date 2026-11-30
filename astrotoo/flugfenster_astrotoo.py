@@ -329,12 +329,21 @@ DIN = "/System/Library/Fonts/Supplemental/DIN Alternate Bold.ttf"
 LOGOS = HERE / "logos"
 
 
-def dfont(size):
-    key = ("din", size)
+FONTS = HERE / "fonts"            # Munich Airport Pro, nur lokal (lizenziert, nicht in Git)
+MAP = {"rg": "MAP-Rg-TTF.ttf", "md": "MAP-Md-TTF.ttf", "sb": "MAP-SmBd-TTF.ttf"}
+
+
+def dfont(size, w="sb"):
+    """Hausschrift des Münchner Flughafens; fehlt sie, DIN Alternate, sonst SF."""
+    key = ("map", size, w)
     if key not in _fcache:
-        try:
-            _fcache[key] = ImageFont.truetype(DIN, size * SS)
-        except OSError:
+        for path in (FONTS / MAP[w], DIN):
+            try:
+                _fcache[key] = ImageFont.truetype(str(path), size * SS)
+                break
+            except OSError:
+                continue
+        else:
             _fcache[key] = font(size, "Bold")
     return _fcache[key]
 
@@ -475,9 +484,9 @@ def render_muc(a, st, rt, count):
     img = backdrop_light()
     if a is None:
         L = layer(); d = ImageDraw.Draw(L)
-        spaced(d, (28, 46), "FLUGFENSTER", dfont(14), M_BLUE + (255,), 2)
+        spaced(d, (28, 46), "FLUGFENSTER", dfont(14, "md"), M_BLUE + (255,), 2)
         d.text((26 * SS, 160 * SS), "Gerade ruhig", font=dfont(58), fill=M_NAVY)
-        spaced(d, (28, 246), (f"{count} FLUGZEUGE IM UMKREIS" if count else "KEIN FLUGZEUG IM UMKREIS"), dfont(15), M_GREY + (255,), 1.5)
+        spaced(d, (28, 246), (f"{count} FLUGZEUGE IM UMKREIS" if count else "KEIN FLUGZEUG IM UMKREIS"), dfont(15, "md"), M_GREY + (255,), 1.5)
         return Image.alpha_composite(img, L).convert("RGB").resize((W, W), Image.LANCZOS)
 
     img = logo_tile(img, a, rt, 22, 24, 68)
@@ -485,7 +494,7 @@ def render_muc(a, st, rt, count):
     d.text((106 * SS, 26 * SS), flight_label(a, rt), font=dfont(46), fill=M_NAVY)
     typ = "  /  ".join(x for x in (a.get("t") or "", a.get("r") or "") if x)
     if typ:
-        spaced(d, (108, 82), typ.upper(), dfont(13), M_GREY + (255,), 1.4)
+        spaced(d, (108, 82), typ.upper(), dfont(13, "md"), M_GREY + (255,), 1.4)
     img = Image.alpha_composite(img, L)
 
     # Hauptkarte: Route, Fortschritt, Status
@@ -504,8 +513,8 @@ def render_muc(a, st, rt, count):
         oc, dc = o.get("iata") or o.get("icao") or "?", de.get("iata") or de.get("icao") or "?"
         d.text((36 * SS, 122 * SS), oc, font=dfont(78), fill=M_NAVY)
         d.text((444 * SS, 122 * SS), dc, font=dfont(78), fill=M_NAVY, anchor="ra")
-        spaced(d, (40, 206), city(o).upper(), dfont(14), M_GREY + (255,), 1.4)
-        spaced(d, (440, 206), city(de).upper(), dfont(14), M_GREY + (255,), 1.4, "r")
+        spaced(d, (40, 206), city(o).upper(), dfont(14, "md"), M_GREY + (255,), 1.4)
+        spaced(d, (440, 206), city(de).upper(), dfont(14, "md"), M_GREY + (255,), 1.4, "r")
     else:
         d.text((36 * SS, 140 * SS), "Route unbekannt", font=dfont(40), fill=M_GREY)
     if bar:
@@ -514,8 +523,8 @@ def render_muc(a, st, rt, count):
         d.ellipse(((xm - 17) * SS, (yb - 17) * SS, (xm + 17) * SS, (yb + 17) * SS), fill=M_NAVY + (255,))
         plane_icon(d, xm, yb, 20, 90, (255, 255, 255, 255))
     else:
-        spaced(d, (40, 222), "KEINE ROUTE ZU DIESEM RUFZEICHEN", dfont(13), M_GREY + (255,), 1.3)
-    spaced(d, (86, 287), eta.upper()[:26], dfont(16), M_NAVY + (255,), 1.4)
+        spaced(d, (40, 222), "KEINE ROUTE ZU DIESEM RUFZEICHEN", dfont(13, "md"), M_GREY + (255,), 1.3)
+    spaced(d, (86, 287), eta.upper()[:26], dfont(16, "md"), M_NAVY + (255,), 1.4)
     img = Image.alpha_composite(img, L)
     landing = st["vs"] < -2.5 or eta.startswith(("Landet", "Zwischenlandung"))
     img = muc_icon(img, "arrival" if landing else "departure", 40, 286, 24 if landing else 22)
@@ -525,7 +534,7 @@ def render_muc(a, st, rt, count):
         d.rounded_rectangle((322 * SS, 272 * SS, 444 * SS, 302 * SS), radius=15 * SS, fill=M_NAVY + (255,))
         for r in (4, 8, 12):
             d.arc(((338 - r) * SS, (287 - r) * SS, (338 + r) * SS, (287 + r) * SS), -50, 50, fill=WHITE, width=2 * SS)
-        spaced(d, (354, 288), "ZU HÖREN", dfont(13), WHITE, 1.2)
+        spaced(d, (354, 288), "ZU HÖREN", dfont(13, "md"), WHITE, 1.2)
         img = Image.alpha_composite(img, L)
 
     # Werte in drei kleinen Karten
@@ -537,7 +546,7 @@ def render_muc(a, st, rt, count):
     L = layer(); d = ImageDraw.Draw(L)
     for i, (kx, v) in enumerate(facts):
         x = 32 + i * 152
-        spaced(d, (x, 362), kx, dfont(12), M_BLUE + (255,), 1.5)
+        spaced(d, (x, 362), kx, dfont(12, "md"), M_BLUE + (255,), 1.5)
         size = 30
         while size > 16 and dfont(size).getlength(v) / SS > 116:          # lange Wörter kleiner, gleiche Schrift
             size -= 2
