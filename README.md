@@ -37,3 +37,17 @@ Feste Werte per Link gehen auch: `?lat=13.7466&lon=100.5347&dir=90&fov=100&rad=3
 - Kein Kamerabild (Kamera läuft unter LineageOS nicht), deshalb Himmel-Ansicht statt AR.
 - Echo hat keinen Kompass: Richtung wird einmal eingestellt.
 - Flugzeuge ohne ADS-B-Empfänger in der Nähe fehlen. Route kann bei Sonderflügen falsch sein.
+
+## Auf dem Divoom Astrotoo
+
+Das Astrotoo hat keinen Browser. `astrotoo/flugfenster_astrotoo.py` malt deshalb alle 20 Sekunden eine Flugkarte (480 × 480) und tauscht damit den Hintergrund einer eigenen Uhr „Flugfenster“ auf dem Gerät. Die Uhrzeit oben rechts zeichnet das Gerät selbst.
+
+```bash
+~/.venvs/flugfenster/bin/python astrotoo/flugfenster_astrotoo.py --ip 192.168.1.111
+```
+
+- Einmalig: `python3 -m venv ~/.venvs/flugfenster && ~/.venvs/flugfenster/bin/pip install Pillow`
+- Nur Bild malen ohne Gerät: `--nur-bild` (schreibt `astrotoo/vorschau.jpg`). Standort und Umkreis: `--lat --lon --alt --rad`.
+- Schnittstelle: Divoom LAN-API auf Port 9000 (`Device/CreateLocalClock`, `Device/ReplaceClockDialBgFile`), siehe github.com/DivoomDevelop/divoom-wifi-python.
+- Wiederherstellbar: Es wird nur eine neue Uhr angelegt (Nummer steht in `astrotoo/zustand.json`, erste war 60001). Nichts Vorhandenes wird geändert oder gelöscht. Zurück: in der Divoom-App eine andere Uhr wählen. Zustand vor dem ersten Schreiben liegt in `astrotoo/sicherung/`.
+- Neues Bild wird nur gesendet, wenn sich sichtbar etwas ändert, spätestens alle 5 Minuten.

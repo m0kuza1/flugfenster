@@ -1,0 +1,14 @@
+{
+	"Command":	"Photo/GetLocalAlbumList",
+	"DeviceType":	"AstroToo",
+	"ReturnCode":	0,
+	"AlbumList":	[{
+			"ClockId":	515167,
+			"AlbumType":	1,
+			"ClockName":	"All Photos"
+		}, {
+			"ClockId":	515169,
+			"AlbumType":	4,
+			"ClockName":	"Preload"
+		}]
+}

@@ -1,0 +1,9 @@
+{
+	"Command":	"Sys/GetBrightness",
+	"DeviceId":	300458647,
+	"PacketFlag":	1796045133,
+	"DeviceType":	"AstroToo",
+	"ReturnCode":	0,
+	"ReturnMessage":	"",
+	"Brightness":	100
+}

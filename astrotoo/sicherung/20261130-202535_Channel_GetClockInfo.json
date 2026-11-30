@@ -1,0 +1,10 @@
+{
+	"Command":	"Channel/GetClockInfo",
+	"DeviceId":	300458647,
+	"PacketFlag":	1796045129,
+	"DeviceType":	"AstroToo",
+	"ReturnCode":	0,
+	"ReturnMessage":	"",
+	"Brightness":	100,
+	"ClockId":	2388
+}
