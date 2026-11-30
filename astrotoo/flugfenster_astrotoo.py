@@ -18,6 +18,7 @@ import hashlib
 import io
 import json
 import math
+import re
 import sys
 import time
 import urllib.request
@@ -51,7 +52,7 @@ AIR = {"THA": "#8E3AA8", "AIQ": "#E31837", "AXM": "#E31837", "TVJ": "#E8112D", "
        "CRK": "#2C6FB7", "APJ": "#D6006F", "JJP": "#E3006C", "TGW": "#F5B700", "SJX": "#B4975A", "VIR": "#C8102E",
        "OMA": "#8B6B3A", "GFA": "#B8862B", "KAC": "#1C6CB0", "RJA": "#B8862B", "ELY": "#1C4E9C"}
 DIRS8 = ["Norden", "Nordosten", "Osten", "Südosten", "Süden", "Südwesten", "Westen", "Nordwesten"]
-AMBER, GREY, DIM, WHITE = (255, 197, 61), (142, 142, 147), (99, 99, 102), (255, 255, 255)
+AMBER, GREY, DIM, WHITE, INK = (255, 197, 61), (142, 142, 147), (99, 99, 102), (255, 255, 255), (20, 20, 24)
 
 # ---------- Schrift ----------
 _FONT_FILES = ["/System/Library/Fonts/SFNS.ttf",                     # Mac: SF Pro
@@ -131,12 +132,14 @@ def km_text(d):
 def flight_label(a, rt):
     iata = rt.get("iata") if rt and rt.get("iata") and any(c.isalpha() for c in rt["iata"]) else None
     code = iata or (a.get("flight") or "").strip() or a.get("r") or a["hex"].upper()
-    i = 0
-    while i < len(code) and not code[i].isdigit():
-        i += 1
-    if 2 <= i <= 3 and i < len(code):
-        return code[:i] + " " + code[i:]
-    return code
+    m = re.match(r"^([A-Z]{2,3}|[A-Z]\d|\d[A-Z])(\d+[A-Z]?)$", code)   # auch Codes wie 3U oder 9W
+    return f"{m.group(1)} {m.group(2)}" if m else code
+
+
+def city(apt):
+    c = (apt.get("city") or "").strip()
+    c = c.split(",")[-1].strip() if "," in c else c        # „Jianyang, Chengdu“ -> „Chengdu“
+    return c[:16]
 
 
 def eta_text(st, rt):
@@ -191,73 +194,132 @@ def fit(s, size, weight, maxw):
     return font(size, weight)
 
 
+# Zweitfarbe je Airline (Primärfarbe kommt aus AIR); fehlt sie, wird sie aus der Primärfarbe aufgehellt
+ACCENT = {"THA": "#E2B65B", "UAE": "#D8B46A", "QTR": "#C9B37E", "SIA": "#F2C14E", "ETD": "#D9B26B", "AIQ": "#FF5A5F",
+          "TVJ": "#FFD200", "VJC": "#FFD200", "BKP": "#7CC4FF", "NOK": "#FFE066", "CPA": "#5BD6C0", "ANA": "#7FB2FF",
+          "JAL": "#FF6B6B", "KAL": "#8EC5FF", "EVA": "#5FD39A", "TGW": "#FFE066", "DLH": "#FFB300", "MAS": "#E85C5C"}
+
+
+def mix(c1, c2, t):
+    return tuple(int(a + (b - a) * t) for a, b in zip(c1, c2))
+
+
+def theme(a):
+    code = (a.get("flight") or "")[:3].upper() if a else ""
+    p = hex_rgb(AIR.get(code, "#3A4252"))
+    acc = hex_rgb(ACCENT[code]) if code in ACCENT else mix(p, (255, 255, 255), 0.45)
+    return p, acc
+
+
+def backdrop(p):
+    """Verlauf in Airline-Farbe: oben links satt, unten rechts fast schwarz, dazu ein weicher Lichtfleck."""
+    N = W * SS
+    lum = (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) / 255
+    top, bottom = mix(p, (0, 0, 0), 0.25 + max(0, lum - 0.35) * 0.9), (8, 9, 13)   # helle Farben dunkler, damit Weiß lesbar bleibt
+    g = Image.linear_gradient("L").resize((2 * N, 2 * N)).rotate(-35, resample=Image.BICUBIC)
+    g = g.crop((N // 2, N // 2, N // 2 + N, N // 2 + N))
+    img = Image.composite(Image.new("RGB", (N, N), bottom), Image.new("RGB", (N, N), top), g)
+    glow = Image.new("L", (N, N), 0)
+    ImageDraw.Draw(glow).ellipse((int(N * .45), -int(N * .35), int(N * 1.25), int(N * .45)), fill=int(150 - lum * 90))
+    glow = glow.filter(ImageFilter.GaussianBlur(70 * SS))
+    img = Image.composite(Image.new("RGB", (N, N), mix(p, (255, 255, 255), 0.25)), img, glow)
+    return img.convert("RGBA")
+
+
+def layer():
+    return Image.new("RGBA", (W * SS, W * SS), (0, 0, 0, 0))
+
+
+def bezier(p0, p1, p2, t):
+    return ((1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0],
+            (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1])
+
+
 def render(a, st, rt, count):
-    img = Image.new("RGB", (W * SS, W * SS), (0, 0, 0))
-    d = ImageDraw.Draw(img)
+    p, acc = theme(a)
+    img = backdrop(p)
     if a is None:
-        text(d, (32, 40), "FLUGFENSTER", font(18, "Semibold"), GREY)
-        text(d, (32, 190), "Gerade ruhig", font(46, "Bold"), WHITE)
-        text(d, (32, 246), f"{count} Flugzeuge im Umkreis" if count else "Kein Flugzeug im Umkreis",
-             font(22), GREY)
-        return img.resize((W, W), Image.LANCZOS)
+        L = layer(); d = ImageDraw.Draw(L)
+        text(d, (32, 40), "FLUGFENSTER", font(15, "Semibold"), (255, 255, 255, 150), "lm")
+        text(d, (32, 176), "Gerade ruhig", font(52, "Bold"), WHITE)
+        text(d, (32, 244), f"{count} Flugzeuge im Umkreis" if count else "Kein Flugzeug im Umkreis",
+             font(22, "Medium"), (255, 255, 255, 160))
+        return Image.alpha_composite(img, L).convert("RGB").resize((W, W), Image.LANCZOS)
 
-    col = hex_rgb(AIR.get((a.get("flight") or "")[:3].upper(), "#5A5F6B"))
-    # Airline-Farbe als weicher Schein oben links
-    glow = Image.new("RGB", img.size, (0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    gd.ellipse((-260 * SS, -300 * SS, 420 * SS, 300 * SS), fill=tuple(int(c * 0.55) for c in col))
-    img = Image.blend(img, glow.filter(ImageFilter.GaussianBlur(110 * SS)), 1.0)
-    d = ImageDraw.Draw(img)
+    # großer, kaum sichtbarer Flieger als Wasserzeichen, Nase in Flugrichtung
+    L = layer(); d = ImageDraw.Draw(L)
+    plane_icon(d, 360, 180, 330, (a.get("track") or 45), (255, 255, 255, 16))
+    img = Image.alpha_composite(img, L)
 
-    # Kopf: hörbar oder nur in der Nähe
-    if st["audible"]:
-        d.ellipse((32 * SS, 34 * SS, 44 * SS, 46 * SS), fill=AMBER)
-        text(d, (54, 40), "ZU HÖREN", font(18, "Bold"), AMBER, "lm")
-    else:
-        text(d, (32, 40), "IN DER NÄHE", font(18, "Semibold"), GREY, "lm")
-
-    label = flight_label(a, rt)
-    airline = (rt or {}).get("airline") or ""
-    text(d, (32, 70), label, fit(label, 64, "Bold", 416), WHITE)
-    sub = " · ".join(x for x in (airline, a.get("t") or "") if x)
-    if sub:
-        text(d, (32, 146), sub, fit(sub, 22, "Medium", 416), (225, 225, 230))
-
-    # Route mit Fortschritt
+    # Karten unten und Status-Pillen (eigene Ebene, damit Text darüber nicht durchstanzt)
     eta, prog = eta_text(st, rt)
-    y = 196
+    L = layer(); d = ImageDraw.Draw(L)
+    for i in range(3):
+        x = 24 + i * 148
+        d.rounded_rectangle((x * SS, 378 * SS, (x + 136) * SS, 456 * SS), radius=18 * SS, fill=(255, 255, 255, 22))
+    fe = font(19, "Semibold")
+    ew = fe.getlength(eta) / SS
+    d.rounded_rectangle((24 * SS, 320 * SS, (24 + ew + 46) * SS, 356 * SS), radius=18 * SS, fill=(255, 255, 255, 30))
+    hear_x = 24 + ew + 46 + 10
+    if st["audible"]:
+        d.rounded_rectangle((hear_x * SS, 320 * SS, (hear_x + 128) * SS, 356 * SS), radius=18 * SS, fill=AMBER + (255,))
+    img = Image.alpha_composite(img, L)
+
+    L = layer(); d = ImageDraw.Draw(L)
+    airline = ((rt or {}).get("airline") or "").upper()
+    text(d, (26, 40), airline[:26] or "FLUG", font(15, "Semibold"), (255, 255, 255, 170), "lm")
+    label = flight_label(a, rt)
+    text(d, (22, 58), label, fit(label, 96, "Bold", 300), WHITE)
+    sub = " · ".join(x for x in (a.get("t") or "", a.get("r") or "") if x)
+    text(d, (26, 168), sub, font(17, "Medium"), (255, 255, 255, 150))
+
+    # Route als Bogen
     if rt:
         o, de = rt["origin"], rt["destination"]
         oc, dc = o.get("iata") or o.get("icao") or "?", de.get("iata") or de.get("icao") or "?"
-        text(d, (32, y), oc, font(52, "Bold"), WHITE)
-        text(d, (448, y), dc, font(52, "Bold"), WHITE, "ra")
-        text(d, (32, y + 62), (o.get("city") or "")[:18], font(18), GREY)
-        text(d, (448, y + 62), (de.get("city") or "")[:18], font(18), GREY, "ra")
-        fc = font(52, "Bold")
-        x0 = 32 + fc.getlength(oc) / SS + 26
-        x1 = 448 - fc.getlength(dc) / SS - 26
-        ly = y + 30
-        p = prog if prog is not None else 0.5
-        xm = x0 + (x1 - x0) * p
-        x1 = int(x1)
-        d.line((x0 * SS, ly * SS, xm * SS, ly * SS), fill=WHITE, width=3 * SS)
-        for xx in range(int(xm) + 8, x1, 10):
-            d.line((xx * SS, ly * SS, min(xx + 4, x1) * SS, ly * SS), fill=DIM, width=3 * SS)
-        plane_icon(d, xm, ly, 26, 90, WHITE)
+        fc = font(40, "Bold")
+        text(d, (24, 222), oc, fc, WHITE)
+        text(d, (456, 222), dc, fc, WHITE, "ra")
+        text(d, (26, 270), city(o), font(15, "Medium"), (255, 255, 255, 150))
+        text(d, (456, 270), city(de), font(15, "Medium"), (255, 255, 255, 150), "ra")
+        x0 = 24 + fc.getlength(oc) / SS + 16
+        x1 = 456 - fc.getlength(dc) / SS - 16
+        P0, P2 = (x0, 250), (x1, 250)
+        P1 = ((x0 + x1) / 2, 206)
+        t0 = prog if prog is not None else 0.5
+        pts = [bezier(P0, P1, P2, i / 60) for i in range(61)]
+        k = int(round(t0 * 60))
+        for i in range(60):                                       # Rest gestrichelt, Geflogenes durchgezogen
+            a0, a1 = pts[i], pts[i + 1]
+            if i < k:
+                d.line((a0[0] * SS, a0[1] * SS, a1[0] * SS, a1[1] * SS), fill=acc + (255,), width=3 * SS)
+            elif i % 3 == 0:
+                d.line((a0[0] * SS, a0[1] * SS, a1[0] * SS, a1[1] * SS), fill=(255, 255, 255, 90), width=3 * SS)
+        for P in (P0, P2):
+            d.ellipse(((P[0] - 4) * SS, (P[1] - 4) * SS, (P[0] + 4) * SS, (P[1] + 4) * SS), fill=WHITE)
+        pm = bezier(P0, P1, P2, t0)
+        pn = bezier(P0, P1, P2, min(1, t0 + 0.02))
+        ang = math.degrees(math.atan2(pn[1] - pm[1], pn[0] - pm[0])) + 90
+        plane_icon(d, pm[0], pm[1], 28, ang, WHITE)
     else:
-        text(d, (32, y + 10), "Route unbekannt", font(30, "Semibold"), GREY)
-    text(d, (32, y + 98), eta, fit(eta, 24, "Semibold", 416), AMBER if st["audible"] else WHITE)
+        text(d, (24, 226), "Route unbekannt", font(30, "Bold"), (255, 255, 255, 170))
 
-    # Fakten unten
-    d.line((32 * SS, 362 * SS, 448 * SS, 362 * SS), fill=(44, 44, 46), width=SS)
-    facts = [("HÖHE", f"{de0(round(st['h'] / 10) * 10)} m"),
-             ("ENTFERNUNG", km_text(st["d"])),
+    d.ellipse((40 * SS, 333 * SS, 50 * SS, 343 * SS), fill=acc + (255,))
+    text(d, (60, 338), eta, fe, WHITE, "lm")
+    if st["audible"]:
+        cx = hear_x + 22
+        for r in (5, 10, 15):                                     # kleine Schallwellen
+            d.arc(((cx - r) * SS, (338 - r) * SS, (cx + r) * SS, (338 + r) * SS), -50, 50, fill=INK, width=2 * SS)
+        text(d, (hear_x + 44, 338), "Zu hören", font(17, "Bold"), INK, "lm")
+
+    facts = [("HÖHE", f"{de0(round(st['h'] / 10) * 10)} m"), ("ENTFERNUNG", km_text(st["d"])),
              ("RICHTUNG", DIRS8[round(st["b"] / 45) % 8])]
-    for i, (k, v) in enumerate(facts):
-        x = 32 + i * 146
-        text(d, (x, 380), k, font(14, "Semibold"), GREY)
-        text(d, (x, 402), v, fit(v, 26, "Semibold", 136), WHITE)
-    return img.resize((W, W), Image.LANCZOS)
+    for i, (kx, v) in enumerate(facts):
+        x = 40 + i * 148
+        text(d, (x, 394), kx, font(12, "Semibold"), (255, 255, 255, 150))
+        text(d, (x, 416), v, fit(v, 24, "Semibold", 110), WHITE)
+    img = Image.alpha_composite(img, L)
+    return img.convert("RGB").resize((W, W), Image.LANCZOS)
 
 
 def jpeg(img):
