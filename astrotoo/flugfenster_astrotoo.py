@@ -322,6 +322,154 @@ def render(a, st, rt, count):
     return img.convert("RGB").resize((W, W), Image.LANCZOS)
 
 
+# ---------- Stil „MUC“: Farben und Muster des neuen Münchner Flughafen-Auftritts, Aufbau wie Flighty ----------
+M_NAVY, M_DEEP, M_LAV, M_BLUSH, M_OCHRE, M_CREAM = (28, 32, 66), (17, 20, 42), (201, 199, 233), (236, 214, 219), (226, 150, 46), (246, 240, 230)
+DIN = "/System/Library/Fonts/Supplemental/DIN Alternate Bold.ttf"
+DINC = "/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf"
+LOGOS = HERE / "logos"
+
+
+def dfont(size, cond=False):
+    key = ("din", size, cond)
+    if key not in _fcache:
+        try:
+            _fcache[key] = ImageFont.truetype(DINC if cond else DIN, size * SS)
+        except OSError:
+            _fcache[key] = font(size, "Bold")
+    return _fcache[key]
+
+
+def spaced(d, xy, s, f, fill, track=1.5, anchor="l"):
+    """Großbuchstaben mit Sperrung, wie die Beschriftungen im Münchner Auftritt."""
+    x, y = xy[0] * SS, xy[1] * SS
+    w = sum(f.getlength(c) for c in s) + track * SS * (len(s) - 1)
+    if anchor == "r":
+        x -= w
+    for c in s:
+        d.text((x, y), c, font=f, fill=fill, anchor="lm")
+        x += f.getlength(c) + track * SS
+
+
+def logo_tile(img, a, rt, x, y, size):
+    """Airline-Logo auf heller Kachel; fehlt es, steht der Airline-Code darauf."""
+    icao = (a.get("flight") or "")[:3].upper()
+    L = layer(); d = ImageDraw.Draw(L)
+    d.rounded_rectangle((x * SS, y * SS, (x + size) * SS, (y + size) * SS), radius=14 * SS, fill=M_CREAM + (255,))
+    img = Image.alpha_composite(img, L)
+    path = LOGOS / f"{icao}.png"
+    if path.is_file():
+        try:
+            lg = Image.open(path).convert("RGBA")
+            box = int((size - 14) * SS)
+            lg.thumbnail((box, box), Image.LANCZOS)
+            img.alpha_composite(lg, (int((x + size / 2) * SS - lg.width / 2), int((y + size / 2) * SS - lg.height / 2)))
+            return img
+        except Exception:
+            pass
+    code = ((rt or {}).get("iata") or icao or "?")
+    m = re.match(r"^([A-Z]{2}|[A-Z]\d|\d[A-Z])\d", code)
+    code = m.group(1) if m else code[:3]
+    d = ImageDraw.Draw(img)
+    d.text(((x + size / 2) * SS, (y + size / 2 + 2) * SS), code, font=dfont(26), fill=M_NAVY, anchor="mm")
+    return img
+
+
+def zigzag(d, y0, h):
+    """Ocker-Band mit hellem Zickzack (an das „M“-Muster angelehnt)."""
+    d.rectangle((0, y0 * SS, W * SS, (y0 + h) * SS), fill=M_OCHRE)
+    step, pad = 26, 5
+    pts, x, up = [], -step, True
+    while x <= W + step:
+        pts.append((x * SS, (y0 + (pad if up else h - pad)) * SS))
+        x += step / 2
+        up = not up
+    d.line(pts, fill=M_CREAM, width=4 * SS, joint="curve")
+
+
+def render_muc(a, st, rt, count):
+    N = W * SS
+    g = Image.linear_gradient("L").resize((N, N))
+    img = Image.composite(Image.new("RGB", (N, N), M_DEEP), Image.new("RGB", (N, N), M_NAVY), g).convert("RGBA")
+    L = layer(); d = ImageDraw.Draw(L)
+    zigzag(d, 452, 28)
+    img = Image.alpha_composite(img, L)
+
+    if a is None:
+        L = layer(); d = ImageDraw.Draw(L)
+        spaced(d, (28, 44), "FLUGFENSTER", dfont(15), M_LAV + (255,), 2)
+        d.text((28 * SS, 150 * SS), "Gerade ruhig", font=dfont(58), fill=WHITE)
+        spaced(d, (30, 236), (f"{count} FLUGZEUGE IM UMKREIS" if count else "KEIN FLUGZEUG IM UMKREIS"), dfont(16), M_BLUSH + (255,), 1.5)
+        return Image.alpha_composite(img, L).convert("RGB").resize((W, W), Image.LANCZOS)
+
+    img = logo_tile(img, a, rt, 24, 22, 64)
+    eta, prog = eta_text(st, rt)
+
+    # Glas-Karte für Status und Fortschritt
+    L = layer(); d = ImageDraw.Draw(L)
+    d.rounded_rectangle((20 * SS, 286 * SS, 460 * SS, 362 * SS), radius=20 * SS, fill=M_LAV + (46,))
+    img = Image.alpha_composite(img, L)
+
+    L = layer(); d = ImageDraw.Draw(L)
+    airline = ((rt or {}).get("airline") or "").upper()
+    for cut in (" INTERNATIONAL", " AIRLINES", " AIRWAYS"):
+        if dfont(13).getlength(airline) / SS + 1.6 * len(airline) > 200:
+            airline = airline.replace(cut, "")
+    while airline and dfont(13).getlength(airline) / SS + 1.6 * len(airline) > 200:
+        airline = airline[:-1]
+    spaced(d, (102, 36), airline, dfont(13), M_LAV + (255,), 1.6)   # rechts oben bleibt frei für die Uhrzeit
+    label = flight_label(a, rt)
+    d.text((101 * SS, 48 * SS), label, font=dfont(44), fill=WHITE)
+    typ = "  /  ".join(x for x in (a.get("t") or "", a.get("r") or "") if x)
+
+    # Route groß wie auf der Abflugtafel
+    if rt:
+        o, de = rt["origin"], rt["destination"]
+        oc, dc = o.get("iata") or o.get("icao") or "?", de.get("iata") or de.get("icao") or "?"
+        fc = dfont(84)
+        d.text((22 * SS, 112 * SS), oc, font=fc, fill=WHITE)
+        d.text((458 * SS, 112 * SS), dc, font=fc, fill=WHITE, anchor="ra")
+        spaced(d, (26, 206), city(o).upper(), dfont(14), M_BLUSH + (255,), 1.4)
+        spaced(d, (456, 206), city(de).upper(), dfont(14), M_BLUSH + (255,), 1.4, "r")
+        cx = 240
+        plane_icon(d, cx, 154, 30, 90, M_OCHRE + (255,))
+    else:
+        d.text((24 * SS, 130 * SS), "Route unbekannt", font=dfont(40), fill=M_LAV)
+    if typ:
+        spaced(d, (26, 236), typ.upper(), dfont(13), M_LAV + (200,), 1.4)
+
+    # Status und Fortschritt in der Karte
+    spaced(d, (40, 310), eta.upper()[:30], fit(eta.upper(), 18, "Bold", 300) if False else dfont(18), WHITE, 1.2)
+    if st["audible"]:
+        d.rounded_rectangle((330 * SS, 296 * SS, 444 * SS, 324 * SS), radius=14 * SS, fill=M_OCHRE + (255,))
+        for r in (4, 8, 12):
+            d.arc(((344 - r) * SS, (310 - r) * SS, (344 + r) * SS, (310 + r) * SS), -50, 50, fill=M_DEEP, width=2 * SS)
+        spaced(d, (360, 311), "ZU HÖREN", dfont(13), M_DEEP + (255,), 1.2)
+    x0, x1, yb = 40, 440, 342
+    p = prog if prog is not None else 0.5
+    d.rounded_rectangle((x0 * SS, (yb - 3) * SS, x1 * SS, (yb + 3) * SS), radius=3 * SS, fill=(255, 255, 255, 60))
+    xm = x0 + (x1 - x0) * p
+    d.rounded_rectangle((x0 * SS, (yb - 3) * SS, xm * SS, (yb + 3) * SS), radius=3 * SS, fill=M_OCHRE + (255,))
+    d.ellipse(((xm - 8) * SS, (yb - 8) * SS, (xm + 8) * SS, (yb + 8) * SS), fill=WHITE)
+
+    # Werte unten
+    facts = [("HÖHE", f"{de0(round(st['h'] / 10) * 10)} m"), ("ENTFERNUNG", km_text(st["d"])),
+             ("RICHTUNG", DIRS8[round(st["b"] / 45) % 8])]
+    for i, (kx, v) in enumerate(facts):
+        x = 28 + i * 148
+        spaced(d, (x, 384), kx, dfont(12), M_LAV + (255,), 1.6)
+        d.text((x * SS, 398 * SS), v, font=dfont(28), fill=WHITE)
+    img = Image.alpha_composite(img, L)
+    return img.convert("RGB").resize((W, W), Image.LANCZOS)
+
+
+STYLES = {"muc": lambda *x: render_muc(*x), "modern": lambda *x: render(*x)}
+STYLE = "muc"
+
+
+def draw(a, st, rt, count):
+    return STYLES[STYLE](a, st, rt, count)
+
+
 def jpeg(img):
     for q in (90, 82, 74):
         buf = io.BytesIO()
@@ -395,7 +543,7 @@ def frame(S):
             rt = rt if rt.get("found") else None
         except Exception:
             rt = None
-    img = render(a, st, rt, len(ac))
+    img = draw(a, st, rt, len(ac))
     # Schlüssel: nur neu senden, wenn sich sichtbar etwas geändert hat
     key = "ruhig" if a is None else "|".join(str(x) for x in (
         a.get("hex"), st["audible"], round(st["h"] / 100), round(st["d"] / 500), round(st["b"] / 45) % 8,
@@ -413,7 +561,10 @@ def main():
     ap.add_argument("--takt", type=int, default=20, help="Sekunden zwischen Abfragen (min. 10)")
     ap.add_argument("--nur-bild", action="store_true", help="einmal malen, als vorschau.jpg speichern")
     ap.add_argument("--einmal", action="store_true", help="einmal senden und beenden")
+    ap.add_argument("--stil", choices=sorted(STYLES), default="muc", help="Layout")
     args = ap.parse_args()
+    global STYLE
+    STYLE = args.stil
     S = {"lat": args.lat, "lon": args.lon, "alt": args.alt, "rad": args.rad}
 
     if args.nur_bild or not args.ip:

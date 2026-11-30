@@ -31,14 +31,16 @@ def fake(cs, iata, airline, typ, reg, fr, to, h, vs, dist, bear, prog):
 
 
 def main():
+    import sys
+    ff.STYLE = sys.argv[1] if len(sys.argv) > 1 else "muc"
     out = ff.HERE / "entwuerfe"
     out.mkdir(exist_ok=True)
     imgs = []
     for m in MUSTER:
-        im = ff.render(*fake(*m), 0)
-        im.save(out / f"modern-{m[0][:3].lower()}.png")
+        im = ff.draw(*fake(*m), 0)
+        im.save(out / f"{ff.STYLE}-{m[0][:3].lower()}.png")
         imgs.append((m[2], im))
-    imgs.append(("Nichts in der Nähe", ff.render(None, None, None, 14)))
+    imgs.append(("Nichts in der Nähe", ff.draw(None, None, None, 14)))
     W, pad, lab = ff.W, 24, 40
     sheet = Image.new("RGB", (3 * W + 4 * pad, 2 * (W + lab) + 3 * pad), (22, 22, 24))
     sd = ImageDraw.Draw(sheet)
@@ -47,8 +49,8 @@ def main():
         x, y = pad + (i % 3) * (W + pad), pad + (i // 3) * (W + lab + pad)
         sd.text((x, y + 6), title, font=fnt, fill=(235, 235, 240))
         sheet.paste(im, (x, y + lab))
-    sheet.save(out / "modern-uebersicht.png")
-    print(out / "modern-uebersicht.png")
+    sheet.save(out / f"{ff.STYLE}-uebersicht.png")
+    print(out / f"{ff.STYLE}-uebersicht.png")
 
 
 if __name__ == "__main__":
