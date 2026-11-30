@@ -471,8 +471,10 @@ def render_muc(a, st, rt, count):
     p = prog if prog is not None else 0.5
     x0, x1, yb = 40, 440, 236
     xm = x0 + (x1 - x0) * p
-    img = soft(img, (x0, yb - 5, xm, yb + 5), 5, M_BLUE, 150, 9)                       # Leuchten unter dem Balken
-    img = soft(img, (xm - 22, yb - 22, xm + 22, yb + 22), 22, M_BLUE, 120, 10)         # Schein um den Flieger
+    bar = bool(rt) and prog is not None                                               # ohne Route kein Fortschritt
+    if bar:
+        img = soft(img, (x0, yb - 5, xm, yb + 5), 5, M_BLUE, 150, 9)                   # Leuchten unter dem Balken
+        img = soft(img, (xm - 22, yb - 22, xm + 22, yb + 22), 22, M_BLUE, 120, 10)     # Schein um den Flieger
     L = layer(); d = ImageDraw.Draw(L)
     if rt:
         o, de = rt["origin"], rt["destination"]
@@ -483,10 +485,13 @@ def render_muc(a, st, rt, count):
         spaced(d, (440, 206), city(de).upper(), dfont(14), M_GREY + (255,), 1.4, "r")
     else:
         d.text((36 * SS, 140 * SS), "Route unbekannt", font=dfont(40), fill=M_GREY)
-    d.rounded_rectangle((x0 * SS, (yb - 3) * SS, x1 * SS, (yb + 3) * SS), radius=3 * SS, fill=M_PALE + (255,))
-    d.rounded_rectangle((x0 * SS, (yb - 3) * SS, xm * SS, (yb + 3) * SS), radius=3 * SS, fill=M_BLUE + (255,))
-    d.ellipse(((xm - 17) * SS, (yb - 17) * SS, (xm + 17) * SS, (yb + 17) * SS), fill=M_NAVY + (255,))
-    plane_icon(d, xm, yb, 20, 90, (255, 255, 255, 255))
+    if bar:
+        d.rounded_rectangle((x0 * SS, (yb - 3) * SS, x1 * SS, (yb + 3) * SS), radius=3 * SS, fill=M_PALE + (255,))
+        d.rounded_rectangle((x0 * SS, (yb - 3) * SS, xm * SS, (yb + 3) * SS), radius=3 * SS, fill=M_BLUE + (255,))
+        d.ellipse(((xm - 17) * SS, (yb - 17) * SS, (xm + 17) * SS, (yb + 17) * SS), fill=M_NAVY + (255,))
+        plane_icon(d, xm, yb, 20, 90, (255, 255, 255, 255))
+    else:
+        spaced(d, (40, 222), "KEINE ROUTE ZU DIESEM RUFZEICHEN", dfont(13), M_GREY + (255,), 1.3)
     ph = 20 if st["vs"] > 2.5 else -20 if st["vs"] < -2.5 else 0
     side_plane(d, 52, 286, 26, ph, M_BLUE + (255,))
     spaced(d, (74, 287), eta.upper()[:26], dfont(16), M_NAVY + (255,), 1.4)
