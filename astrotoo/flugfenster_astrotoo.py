@@ -538,7 +538,10 @@ def render_muc(a, st, rt, count):
     for i, (kx, v) in enumerate(facts):
         x = 32 + i * 152
         spaced(d, (x, 362), kx, dfont(12), M_BLUE + (255,), 1.5)
-        d.text((x * SS, 384 * SS), v, font=fit(v, 30, "Bold", 116) if dfont(30).getlength(v) / SS > 116 else dfont(30), fill=M_NAVY)
+        size = 30
+        while size > 16 and dfont(size).getlength(v) / SS > 116:          # lange Wörter kleiner, gleiche Schrift
+            size -= 2
+        d.text((x * SS, (384 + (30 - size) / 2) * SS), v, font=dfont(size), fill=M_NAVY)
     img = Image.alpha_composite(img, L)
     return img.convert("RGB").resize((W, W), Image.LANCZOS)
 
