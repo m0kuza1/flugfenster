@@ -646,9 +646,9 @@ def frame(S):
             rt = None
     img = draw(a, st, rt, len(ac))
     # Schlüssel: nur neu senden, wenn sich sichtbar etwas geändert hat
-    key = "ruhig" if a is None else "|".join(str(x) for x in (
-        a.get("hex"), st["audible"], round(st["h"] / 100), round(st["d"] / 500), round(st["b"] / 45) % 8,
-        eta_text(st, rt)[0], rt and rt.get("iata")))
+    # Jede Uhr-Änderung zeigt auf dem Gerät kurz eine Warteseite (fest in Divooms Firmware).
+    # Deshalb nur neu senden, wenn ein anderes Flugzeug dran ist oder es hörbar wird/aufhört.
+    key = "ruhig" if a is None else "|".join(str(x) for x in (a.get("hex"), st["audible"]))
     return img, key, a
 
 
@@ -687,7 +687,7 @@ def main():
     while True:
         try:
             img, key, a = frame(S)
-            if key != last_key or time.time() - last_push > 300:
+            if key != last_key or time.time() - last_push > 600:
                 data = jpeg(img)
                 cid = state.get("clock_id")
                 if cid:
