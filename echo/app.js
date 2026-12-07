@@ -348,9 +348,9 @@ function wahl(id, werte, feld){
   const an = () => box.querySelectorAll('button').forEach(b => b.classList.toggle('an', +b.dataset.v === S[feld])); an();
   box.onclick = e => { const b = e.target.closest('button'); if (b) { speichere({ [feld]: +b.dataset.v }); an(); } };
 }
-function speichere(neu){
+function speichere(neu, vomServer){
   const ort = 'lat' in neu; Object.assign(S, neu);
-  if (!DEMO) fetch('/api/einstellungen', { ...POST, body: JSON.stringify(neu) }).catch(() => {});
+  if (!DEMO && !vomServer) fetch('/api/einstellungen', { ...POST, body: JSON.stringify(neu) }).catch(() => {});
   if (ort) { for (const p of flieger.values()) if (p.el) p.el.remove(); flieger.clear(); held = null; zeigeA('ruhig'); ladeKarten(); }
   hole(); frei = 0; folge(true);
 }
@@ -386,6 +386,12 @@ addEventListener('resize', () => { clearTimeout(groesse); groesse = setTimeout((
   inselA.nach(formA('ruhig'), AUF); blendeEin(A.ruhig, { warte: 150, dy: 0 }); inselB.nach(formB('leiste'), AUF); blendeEin(B.leiste, { warte: 200, dy: 0 });
   ladeKarten(); hole(); setInterval(takt, 1000); zeigeWelt();
   // Lebenszeichen: Daran erkennt der Wächter, dass eine neue Version wirklich läuft
+  const abgleich = async () => {                         // aus der Ferne geänderte Werte übernehmen
+    if (DEMO || q.get('lat')) return; const j = await (await fetch('/api/einstellungen')).json(), neu = {};
+    for (const k of ['lat', 'lon', 'alt', 'rad']) if (k in j && j[k] !== S[k]) neu[k] = j[k];
+    if (!Object.keys(neu).length) return; if ('lat' in neu || 'lon' in neu) { neu.lat = j.lat; neu.lon = j.lon; neu.ort = j.ort; $('ort').placeholder = j.ort || ''; } speichere(neu, true);
+  };
+  setInterval(() => abgleich().catch(() => {}), 30000);
   const puls = () => { setze($('ver'), (window.VERSION || '').slice(0, 12)); fetch('/api/puls', { ...POST, body: JSON.stringify({ version: window.VERSION }) }).catch(() => {}); };
   setTimeout(puls, 4000); setInterval(puls, 30000);
 })();
