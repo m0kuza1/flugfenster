@@ -14,7 +14,7 @@ Feste Werte per Link gehen auch: `?lat=13.7466&lon=100.5347&dir=90&fov=100&rad=3
 
 ## Datenquellen
 
-- Flugzeuge: adsb.lol (frei, ohne Schlüssel). Der Server reicht die Abfrage weiter, weil adsb.lol keinen direkten Browser-Abruf erlaubt.
+- Flugzeuge: adsb.fi (1 Abruf/s, nur privat, Quelle nennen), Ersatz adsb.lol (500 Abrufe am Tag). Der Server reicht die Abfrage weiter.
 - Route: adsbdb.com über das Rufzeichen. Das ist die übliche Route der Flugnummer, nicht immer der heutige Flug.
 - Alle 10 Sekunden neu, dazwischen werden die Positionen weitergerechnet.
 - Kleine Karte rechts: Esri World Dark Gray. Große 3D-Karte: MapLibre 4.7.1 mit OpenFreeMap-Vektorkacheln (frei, ohne Schlüssel), eigener Apple-Maps-artiger Stil in `map3d.js`, tags hell, nachts dunkel.
@@ -25,12 +25,27 @@ Feste Werte per Link gehen auch: `?lat=13.7466&lon=100.5347&dir=90&fov=100&rad=3
 - „Zu hören“ ist eine Schätzung: Lautstärke aus Luftlinie, Steigflug (+7 dB) und Größe (+3 dB), hörbar ab etwa 52 dB. Grenze `HEAR_DB` in `index.html`.
 - Testzeit setzen: `&t=2026-11-29T15:30:00Z` (für Tag, Dämmerung, Nacht).
 
-## Auf den Echo Show
+## Echo-Ansicht (`/echo/`)
 
-1. Jailbreak und LineageOS nach der Anleitung von Derek Seaman (nur Echo Show 5 Gen 1/2 und 8 Gen 1, Fire OS 6.5.7.1).
-2. Variante A: `server.py` läuft auf einem Rechner im WLAN mit `python3 server.py --lan`, der Echo öffnet `http://<IP>:8765` in Fully Kiosk Browser.
-3. Variante B: Termux auf dem Echo, dort `pkg install python`, Ordner kopieren, `python server.py` per Termux:Boot beim Start, Fully Kiosk auf `http://127.0.0.1:8765`.
-4. Blickrichtung einmal mit dem Kompass am Handy messen und unter „Ausrichten“ eintragen.
+München-Stil wie auf dem Astrotoo, für Touch. Mit `?demo` laufen feste Testflüge um Köln.
+
+- Antippen: Details. Wischen links/rechts: nächster Flug. Wischen hoch oder Karte antippen: große Karte. Karte ziehen und mit zwei Fingern zoomen. Pille unten rechts: Liste und Einstellungen.
+- `feder.js`: Federn werden vorberechnet und laufen auf der Grafikeinheit (nur transform/opacity). Keine Breiten, Höhen, Filter oder Canvas pro Bild animieren.
+- `karte.js`: Karte wird je Standort einmal in sechs Maßstäben gerechnet und als Bild gespeichert. Nach Änderung am Aussehen `STIL` hochzählen.
+- Routen aus adsbdb, die geografisch nicht passen können, werden ausgeblendet (`route()` in `app.js`).
+- Hausschrift liegt nur lokal (`astrotoo/fonts`, lizenziert, nicht in Git). Ohne sie erscheint Barlow.
+- Standort, Umkreis, Karten, Logos und Fehler liegen in `daten/` (nicht in Git).
+
+## Auf den Echo Show (noch nicht auf echtem Gerät getestet)
+
+1. Jailbreak und LineageOS nach Derek Seaman: Echo Show 5 Gen 1/2 oder 8 Gen 1, Fire OS 6.5.7.1 bis 6.5.7.4.
+2. Termux, Termux:Boot (beide aus F-Droid) und Fully Kiosk installieren.
+3. In Termux `bash einrichten.sh <git-adresse> <name> <zweig>` (liegt in `geraet/`).
+4. Fully Kiosk: Startseite `http://127.0.0.1:8765/echo/`.
+
+## Updates aus der Ferne
+
+`geraet/waechter.py` fragt stündlich den Zweig ab, probiert die neue Version auf einem Nebenport, schaltet um und geht zurück, wenn die Oberfläche kein Lebenszeichen schickt. Geplant: Zweig `main` für Nelsons Gerät, `stable` für verschenkte. Der Wächter selbst wird nicht automatisch erneuert. Einstellungen aus der Ferne: `geraete/<name>.json` mit höherer `rev`.
 
 ## Grenzen
 
