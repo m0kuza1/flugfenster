@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Flugfenster</title>
+<script>
+// Notanker, unabhängig von der App: meldet Fehler und lädt neu, sobald der Server eine andere Version hat.
+// Läuft auch dann, wenn app.js kaputt ist. So kommt eine Reparatur immer an.
+(function(){
+  var meine = null, n = 0;
+  function melde(t){ if (n++ < 10) fetch('/api/fehler', { method: 'POST', headers: { 'X-Flugfenster': '1' }, body: JSON.stringify({ text: t }) }).catch(function(){}); }
+  addEventListener('error', function(e){ if (e.message) melde(e.message + ' @ ' + e.filename + ':' + e.lineno); });
+  addEventListener('unhandledrejection', function(e){ melde('Promise: ' + (e.reason && e.reason.stack || e.reason)); });
+  function schau(){ fetch('/api/status').then(function(r){ return r.json(); }).then(function(j){ if (meine && j.version !== meine) location.reload(); meine = window.VERSION = j.version; }).catch(function(){}); }
+  schau(); setInterval(schau, 15000);
+})();
+</script>
+<style>
+/* Hausschrift wie auf dem Astrotoo; sie liegt nur lokal (lizenziert). Fehlt sie, kommt Barlow. */
+@font-face{font-family:Muc;font-weight:500;src:url(../astrotoo/fonts/MAP-Md-TTF.ttf),url(fonts/barlow-latin-500-normal.woff2)}
+@font-face{font-family:Muc;font-weight:600;src:url(../astrotoo/fonts/MAP-SmBd-TTF.ttf),url(fonts/barlow-latin-600-normal.woff2)}
+@font-face{font-family:Barlow;font-weight:500;src:url(fonts/barlow-latin-ext-500-normal.woff2);unicode-range:U+0100-02AF,U+1E00-1EFF}
+@font-face{font-family:Barlow;font-weight:600;src:url(fonts/barlow-latin-ext-600-normal.woff2);unicode-range:U+0100-02AF,U+1E00-1EFF}
+:root{--u:1px;--navy:#252940;--blau:#3E45A8;--lav:#C0C3F0;--hell:#ECEDF9;--insel:#EEEFFA;--grau:#6E7080}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#F3F3FA;color:var(--navy);font:500 calc(24*var(--u))/1.15 Muc,Barlow,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none}
+button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-align:left;padding:0}
+#welt{position:fixed;inset:0;overflow:hidden;contain:strict}
+#welt>*{position:absolute;left:0;top:0;transform-origin:0 0}
+.stufe{will-change:transform;opacity:0;transition:opacity .38s;pointer-events:none}
+.stufe.an{opacity:1}
+.punkt{width:0;height:0;will-change:transform;pointer-events:none}
+.ich i{position:absolute;left:calc(-13*var(--u));top:calc(-13*var(--u));width:calc(26*var(--u));height:calc(26*var(--u));border-radius:50%;background:var(--blau);border:calc(5*var(--u)) solid #fff;box-shadow:0 2px 8px rgba(37,41,64,.35)}
+.welle{position:absolute;left:calc(-90*var(--u));top:calc(-90*var(--u));width:calc(180*var(--u));height:calc(180*var(--u));border-radius:50%;border:calc(3*var(--u)) solid var(--blau);opacity:0;will-change:transform,opacity;animation:welle 4.2s cubic-bezier(.2,.6,.3,1) infinite}
+@keyframes welle{0%{transform:scale(.12);opacity:.6}100%{transform:scale(1);opacity:0}}
+.flieger{z-index:2}.flieger.held{z-index:4}
+.flieger svg{position:absolute;left:calc(-24*var(--u));top:calc(-24*var(--u));width:calc(48*var(--u));height:calc(48*var(--u));fill:var(--navy);stroke:#fff;stroke-width:1.1;paint-order:stroke;overflow:visible}
+.flieger .spur{position:absolute;left:calc(-2*var(--u));top:calc(12*var(--u));width:calc(4*var(--u));height:calc(74*var(--u));border-radius:4px;background:linear-gradient(rgba(62,69,168,.55),rgba(62,69,168,0))}
+.flieger .dreh{position:absolute}
+.flieger b{position:absolute;top:calc(28*var(--u));transform:translateX(-50%);white-space:nowrap;font-weight:600;font-size:calc(20*var(--u));background:#fff;border-radius:99px;padding:calc(4*var(--u)) calc(12*var(--u))}
+.flieger.eng b{display:none}
+.flieger .gross{transition:transform .45s cubic-bezier(.3,1.5,.5,1)}
+.flieger.held .gross{transform:scale(1.55)}.flieger.held svg{fill:var(--blau)}.flieger.held b{display:block;top:calc(44*var(--u));background:var(--navy);color:#fff;font-size:calc(24*var(--u))}
+.flieger .welle{display:none;animation-duration:1.8s}.flieger.laut .welle{display:block}.flieger.laut .welle+.welle{animation-delay:.9s}
+.insel{position:fixed;left:0;top:0;width:0;height:0;z-index:5}
+.insel>*{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.kr{width:128px;height:128px;border-radius:50%;background:var(--insel)}.re{width:100px;height:100px;background:var(--insel)}
+.sch{width:200px;height:200px;box-shadow:0 4px 14px rgba(37,41,64,.3)}
+.skal{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}.skal>*{position:absolute;left:0;top:0;visibility:hidden}
+#a{z-index:6}
+#linie{position:fixed;left:0;top:0;right:0;height:calc(8*var(--u));background:linear-gradient(90deg,var(--navy) 68%,var(--lav) 68%);z-index:4}
+.gesp{text-transform:uppercase;letter-spacing:.075em}
+.pille{height:calc(84*var(--u));display:flex;align-items:center;gap:calc(16*var(--u));padding:0 calc(30*var(--u)) 0 calc(14*var(--u));white-space:nowrap;font-weight:600;font-size:calc(30*var(--u))}
+.pille .logo{width:calc(58*var(--u));height:calc(58*var(--u))}
+.pille span{color:var(--grau);font-weight:500}
+.ruhig{padding-left:calc(34*var(--u))}
+.logo{flex:none;display:grid;place-items:center;border-radius:28%;background:#fff center/contain no-repeat;background-origin:content-box;padding:calc(5*var(--u));font-weight:600;overflow:hidden}
+.karte{width:calc(600*var(--u));height:100%;padding:calc(22*var(--u));border-radius:calc(44*var(--u));display:flex;flex-direction:column;background:radial-gradient(ellipse 46% 48% at 54% 4%,#CCCFF3,rgba(204,207,243,0)),radial-gradient(ellipse 50% 40% at 6% 96%,#D9DBF5,rgba(217,219,245,0))}
+.karte .kopf{display:flex;align-items:center;gap:calc(22*var(--u));height:calc(122*var(--u));flex:none}
+.karte .kopf .logo{width:calc(116*var(--u));height:calc(116*var(--u));font-size:calc(38*var(--u));border-radius:calc(24*var(--u));box-shadow:0 calc(6*var(--u)) calc(18*var(--u)) rgba(37,41,64,.13)}
+.nr{font-weight:600;font-size:calc(76*var(--u));line-height:1;white-space:nowrap}
+.sub{color:var(--grau);font-size:calc(24*var(--u));margin-top:calc(6*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:calc(410*var(--u))}
+.haupt{flex:1;background:#fff;border-radius:calc(34*var(--u));margin:calc(18*var(--u)) 0 calc(16*var(--u));padding:calc(24*var(--u)) calc(30*var(--u));box-shadow:0 calc(8*var(--u)) calc(22*var(--u)) rgba(37,41,64,.1);display:flex;flex-direction:column;justify-content:space-between}
+.codes{display:flex;justify-content:space-between;font-weight:600;font-size:calc(128*var(--u));line-height:1}
+.codes.lang{font-size:calc(96*var(--u));line-height:1.33}
+.codes.ohne{font-size:calc(58*var(--u));line-height:2.2;color:var(--grau)}
+.orte{display:flex;justify-content:space-between;color:var(--grau);font-size:calc(25*var(--u));height:calc(32*var(--u));white-space:nowrap}
+.weg{position:relative;height:calc(52*var(--u))}
+.weg i{position:absolute;left:0;top:calc(21*var(--u));width:100%;height:calc(10*var(--u));border-radius:9px;background:var(--hell);overflow:hidden}
+.weg s{position:absolute;left:calc(-9*var(--u));top:calc(-9*var(--u));width:calc(70*var(--u));height:calc(70*var(--u));border-radius:50%;background:radial-gradient(rgba(62,69,168,.6) 45%,rgba(62,69,168,0) 70%);will-change:transform}
+.weg i u{position:absolute;inset:0;background:var(--blau);border-radius:9px;will-change:transform}
+.weg svg{position:absolute;left:0;top:0;width:calc(52*var(--u));height:calc(52*var(--u));border-radius:50%;background:var(--navy);fill:#fff;padding:calc(10*var(--u));will-change:transform}
+.lage{display:flex;align-items:center;gap:calc(16*var(--u));height:calc(56*var(--u));font-size:calc(25*var(--u));white-space:nowrap}
+.lage img{width:calc(46*var(--u))}
+.hoer{margin-left:auto;background:var(--navy);color:#fff;border-radius:99px;font-size:calc(22*var(--u));padding:calc(14*var(--u)) calc(20*var(--u));box-shadow:0 0 calc(16*var(--u)) rgba(62,69,168,.5);display:flex;gap:calc(10*var(--u));align-items:center}
+.hoer em{display:flex;gap:calc(4*var(--u));align-items:center;height:calc(24*var(--u))}
+.hoer em i{width:calc(4*var(--u));height:100%;border-radius:4px;background:#fff;animation:ton .9s ease-in-out infinite alternate;will-change:transform}
+.hoer em i:nth-child(2){animation-delay:-.5s}.hoer em i:nth-child(3){animation-delay:-.2s}
+@keyframes ton{from{transform:scaleY(.25)}to{transform:scaleY(1)}}
+[hidden]{display:none!important}
+.werte{flex:none;display:grid;grid-template-columns:repeat(3,1fr);gap:calc(14*var(--u))}
+.wert{background:#fff;border-radius:calc(28*var(--u));padding:calc(22*var(--u)) calc(16*var(--u));height:calc(146*var(--u));display:flex;flex-direction:column;justify-content:space-between;color:var(--blau);font-size:calc(21.5*var(--u));text-transform:uppercase;letter-spacing:.075em;white-space:nowrap;box-shadow:0 calc(6*var(--u)) calc(16*var(--u)) rgba(37,41,64,.08)}
+.wert b{text-transform:none;letter-spacing:0;color:var(--navy);font-weight:600;font-size:calc(38*var(--u));line-height:1}
+.wert b.l{font-size:calc(29*var(--u))}
+.mehr{font-size:calc(22*var(--u));display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,1fr);gap:calc(14*var(--u));padding:calc(26*var(--u)) calc(26*var(--u)) calc(26*var(--u)) 0}
+.mehr .wert{height:auto;font-size:calc(23*var(--u));padding:calc(26*var(--u))}.mehr .wert b{font-size:calc(48*var(--u))}.mehr .wert b.l{font-size:calc(34*var(--u));overflow:hidden;text-overflow:ellipsis;line-height:1.2}
+.leiste{display:flex;height:calc(84*var(--u));align-items:center;font-weight:600;font-size:calc(30*var(--u))}
+.leiste button{height:100%;display:flex;align-items:center;padding:0 calc(20*var(--u)) 0 calc(34*var(--u));white-space:nowrap}
+.leiste button+button{padding:0 calc(30*var(--u)) 0 calc(14*var(--u))}
+.leiste svg,.zu svg{width:calc(36*var(--u));height:calc(36*var(--u));stroke:var(--navy);stroke-width:2.2;fill:none;stroke-linecap:round}
+.blatt{width:calc(560*var(--u));padding:calc(26*var(--u))}
+.titel{display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:calc(40*var(--u));height:calc(64*var(--u));padding-left:calc(10*var(--u));margin-bottom:calc(14*var(--u))}
+.zu{width:calc(64*var(--u));height:calc(64*var(--u));border-radius:50%;background:#fff;display:grid;place-items:center}
+.rolle{height:calc(100% - 78*var(--u));overflow-y:auto;touch-action:pan-y;scrollbar-width:none;border-radius:calc(26*var(--u))}
+.rolle::-webkit-scrollbar{display:none}
+.zeile{display:flex;align-items:center;gap:calc(18*var(--u));width:100%;height:calc(96*var(--u));padding:0 calc(16*var(--u));border-radius:calc(26*var(--u));font-weight:600;font-size:calc(30*var(--u));white-space:nowrap}
+.zeile{background:#fff;margin-bottom:calc(10*var(--u))}.zeile.held{box-shadow:inset 0 0 0 calc(4*var(--u)) var(--blau)}.zeile:active{background:var(--lav)}
+.zeile .logo{width:calc(62*var(--u));height:calc(62*var(--u));font-size:calc(22*var(--u))}
+.zeile small{display:block;font-weight:500;font-size:calc(24*var(--u));color:var(--grau);margin-top:calc(4*var(--u));max-width:calc(280*var(--u));overflow:hidden;text-overflow:ellipsis}
+.zeile>span:last-child{margin-left:auto}
+.feld{width:100%;height:calc(84*var(--u));border-radius:calc(26*var(--u));background:#fff;padding:0 calc(26*var(--u));font-size:calc(28*var(--u));margin:calc(10*var(--u)) 0}
+.ueb{padding:calc(20*var(--u)) calc(10*var(--u)) 0;color:var(--blau);font-size:calc(21*var(--u));text-transform:uppercase;letter-spacing:.075em}
+.wahl{display:flex;gap:calc(10*var(--u));margin:calc(10*var(--u)) 0}
+.wahl button{flex:1;height:calc(80*var(--u));border-radius:calc(26*var(--u));background:#fff;text-align:center;font-weight:600}
+.wahl .an{background:var(--navy);color:#fff}
+.quelle{padding:calc(22*var(--u)) calc(10*var(--u));color:var(--grau);font-size:calc(20*var(--u));line-height:1.4}
+</style></head>
+<body>
+<div id="welt"><div class="punkt ich" id="ich"><span class="welle"></span><i></i></div></div>
+<div id="linie"></div>
+<div class="insel" id="a"><div class="huelle">
+  <div class="pille ruhig" id="aRuhig">Gerade ruhig</div>
+  <div class="pille" id="aPille"><span class="logo"></span><b class="pnr"></b><span class="pweg"></span></div>
+  <div class="karte" id="aKarte">
+    <div class="kopf" data-s><div class="logo"></div><div><div class="nr"></div><div class="sub gesp"></div></div></div>
+    <div class="haupt" data-s>
+      <div><div class="codes"><span></span><span></span></div><div class="orte gesp"><span></span><span></span></div></div>
+      <div class="weg"><s></s><i><u></u></i><svg viewBox="-12 -12 24 24"><path transform="rotate(90)" d="M0-10.5C1-10.5 1.6-9 1.6-7V-2.4L10 2.6V4.8L1.6 2.4 1.2 7.2 4.2 9.4V10.8L0 9.8-4.2 10.8V9.4L-1.2 7.2-1.6 2.4-10 4.8V2.6L-1.6-2.4V-7C-1.6-9-1-10.5 0-10.5Z"/></svg></div>
+      <div class="lage gesp"><img alt=""><span></span><div class="hoer"><em><i></i><i></i><i></i></em>Zu hören</div></div>
+    </div>
+    <div class="werte"><div class="wert" data-s>Höhe<b id="wH"></b></div><div class="wert" data-s>Entfernung<b id="wE"></b></div><div class="wert" data-s>Richtung<b id="wR"></b></div></div>
+  </div>
+  <div class="mehr" id="aMehr" data-fest></div>
+</div></div>
+<div class="insel" id="b"><div class="huelle">
+  <div class="leiste" id="bLeiste"><button id="zListe"></button><button id="zEinst" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button></div>
+  <div class="blatt" id="bListe"><div class="titel"><span>Flüge</span><button class="zu" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="rolle" id="zeilen"></div></div>
+  <div class="blatt" id="bEinst"><div class="titel"><span>Einstellungen</span><button class="zu" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="rolle">
+    <div class="ueb">Standort</div><input class="feld" id="ort" placeholder="Adresse oder Ort suchen" autocomplete="off"><div id="treffer"></div>
+    <div class="ueb">Umkreis</div><div class="wahl" id="rad"></div>
+    <div class="ueb">Stockwerk</div><div class="wahl" id="alt"></div>
+    <div class="quelle">Flugdaten: adsb.fi, adsb.lol, adsbdb.com<br>Karte: © OpenStreetMap, OpenMapTiles, OpenFreeMap<br>Version <span id="ver"></span></div>
+  </div></div>
+</div></div>
+<script type="module" src="app.js"></script>
+</body></html>

@@ -1,0 +1,392 @@
+import { Federn, Insel, AUF, ZU, jetzt, spieleBilder, blendeEin, blendeAus } from './feder.js';
+import { STUFEN, kante, karten } from './karte.js';
+
+const $ = id => document.getElementById(id), rad = d => d * Math.PI / 180;
+const q = new URLSearchParams(location.search), DEMO = q.has('demo');
+const FT = .3048, KN = .514444, HOERBAR = 52, HOLEN = 8000, MAX_FLIEGER = 24;
+const POST = { method: 'POST', headers: { 'X-Flugfenster': '1' } };
+let S = { lat: 50.9413, lon: 6.9583, alt: 10, rad: 20, ort: 'Köln' };          // Startwert: Kölner Dom
+
+// ---------- Maße: alles in u, 800 u = Bildschirmhöhe ----------
+let W, H, u;
+function messen(){ W = innerWidth; H = innerHeight; u = Math.min(H / 800, W / 1180); document.documentElement.style.setProperty('--u', u + 'px'); }
+messen();
+
+// ---------- Geometrie ----------
+function abstand(la1, lo1, la2, lo2){
+  const p1 = rad(la1), p2 = rad(la2), dl = rad(lo2 - lo1), a = Math.sin((p2 - p1) / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+  return { d: 12742000 * Math.asin(Math.min(1, Math.sqrt(a))), b: (Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)) * 180 / Math.PI + 360) % 360 };
+}
+const merc = la => Math.log(Math.tan(Math.PI / 4 + rad(la) / 2));
+// Ebene in Metern um den Standort: x nach Osten, y nach Süden, deckungsgleich mit den Kartenbildern
+const ebene = (la, lo) => ({ x: rad(lo - S.lon) * 6378137 * Math.cos(rad(S.lat)), y: (merc(S.lat) - merc(la)) * 6378137 * Math.cos(rad(S.lat)) });
+
+// ---------- Flugzeuge ----------
+const flieger = new Map(), routen = new Map();
+const wo = (p, t) => { const s = Math.min(60, (t - p.t0) / 1000), e = Math.exp(-Math.max(0, t - p.tk) / 500); return { x: p.x + p.vx * s + p.ex * e, y: p.y + p.vy * s + p.ey * e }; };
+function nimm(liste){
+  const t = jetzt(), da = new Set();
+  for (const a of liste) {
+    if (a.alt_baro === 'ground' || a.lat == null) continue;
+    const alt = typeof a.alt_geom === 'number' ? a.alt_geom : a.alt_baro; if (typeof alt !== 'number') continue;
+    da.add(a.hex);
+    const e = ebene(a.lat, a.lon), gs = (a.gs || 0) * KN, k = rad(a.track || 0), neu = !flieger.has(a.hex);
+    const p = flieger.get(a.hex) || { hex: a.hex }, vorher = neu ? null : wo(p, t);
+    Object.assign(p, { x: e.x, y: e.y, vx: gs * Math.sin(k), vy: -gs * Math.cos(k), t0: t - (a.seen_pos || 0) * 1000, tk: t, ex: 0, ey: 0, gesehen: t,
+      gs, kurs: a.track || 0, h0: alt * FT, vs: (a.geom_rate || a.baro_rate || 0) * FT / 60, cs: (a.flight || '').trim(), reg: a.r || '', typ: a.t || '', kat: a.category || '' });
+    if (vorher) { const n = wo(p, t); p.ex = vorher.x - n.x; p.ey = vorher.y - n.y; }       // Korrektur gleitet, statt zu springen
+    flieger.set(a.hex, p);
+    if (p.cs.length > 2 && !routen.has(p.cs)) { routen.set(p.cs, null); schlange.push(p.cs); }
+  }
+  for (const [h, p] of flieger) if (!da.has(h) && t - p.gesehen > 40000) { if (p.el) p.el.remove(); flieger.delete(h); }
+  if (routen.size > 800) for (const k of [...routen.keys()].slice(0, 400)) if (![...flieger.values()].some(p => p.cs === k)) routen.delete(k);
+  pumpe();
+}
+const schlange = []; let laufend = 0;
+function pumpe(){
+  while (laufend < 2 && schlange.length) {
+    const cs = schlange.shift(); laufend++;
+    (DEMO && DEMOROUTEN[cs] ? Promise.resolve(DEMOROUTEN[cs]) : fetch('/api/route?cs=' + encodeURIComponent(cs)).then(r => { if (!r.ok) throw 0; return r.json(); }))
+      .then(j => routen.set(cs, j.found ? j : null)).catch(() => setTimeout(() => routen.delete(cs), 60000)).finally(() => { laufend--; pumpe(); });
+  }
+}
+function lage(p, t = jetzt()){
+  const pos = wo(p, t), h = Math.max(0, p.h0 + p.vs * Math.min(45, (t - p.t0) / 1000)), d = Math.hypot(pos.x, pos.y);
+  const km = Math.hypot(d, h - S.alt) / 1000;
+  const db = 74 + (p.vs > 2.5 && h < 3500 ? 7 : 0) + (/A4|A5/.test(p.kat) ? 3 : 0) - 20 * Math.log10(Math.max(.15, km)) - 2 * km;
+  return { ...pos, h, d, db, laut: db >= HOERBAR, b: (Math.atan2(pos.x, -pos.y) * 180 / Math.PI + 360) % 360 };
+}
+
+// ---------- Texte ----------
+const z0 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 }), z1 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const km = d => (d < 10000 ? z1.format(d / 1000) : z0.format(d / 1000)) + ' km';
+const RICHT = ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'];
+const DEUTSCH = { Cologne: 'Köln', Munich: 'München', Vienna: 'Wien', Zurich: 'Zürich', Geneva: 'Genf', Milan: 'Mailand', Rome: 'Rom', Venice: 'Venedig', Naples: 'Neapel', Lisbon: 'Lissabon', Prague: 'Prag', Warsaw: 'Warschau', Copenhagen: 'Kopenhagen', Brussels: 'Brüssel', Athens: 'Athen', Bucharest: 'Bukarest', Belgrade: 'Belgrad', Moscow: 'Moskau', Nuremberg: 'Nürnberg', Dusseldorf: 'Düsseldorf', 'Frankfurt am Main': 'Frankfurt', 'Palma de Mallorca': 'Palma', Singapore: 'Singapur', Cairo: 'Kairo', Nice: 'Nizza', Thessaloniki: 'Thessaloniki', Seville: 'Sevilla', Florence: 'Florenz', 'Tel Aviv': 'Tel Aviv', Beijing: 'Peking', 'New York': 'New York', Luxembourg: 'Luxemburg', Strasbourg: 'Straßburg', Gothenburg: 'Göteborg', Krakow: 'Krakau', Antalya: 'Antalya' };
+const TYP = { A19N: 'Airbus A319neo', A20N: 'Airbus A320neo', A21N: 'Airbus A321neo', A318: 'Airbus A318', A319: 'Airbus A319', A320: 'Airbus A320', A321: 'Airbus A321', A332: 'Airbus A330-200', A333: 'Airbus A330-300', A339: 'Airbus A330-900neo', A343: 'Airbus A340-300', A346: 'Airbus A340-600', A359: 'Airbus A350-900', A35K: 'Airbus A350-1000', A388: 'Airbus A380', A306: 'Airbus A300-600', B734: 'Boeing 737-400', B737: 'Boeing 737-700', B738: 'Boeing 737-800', B739: 'Boeing 737-900', B38M: 'Boeing 737 MAX 8', B744: 'Boeing 747-400', B748: 'Boeing 747-8', B752: 'Boeing 757-200', B763: 'Boeing 767-300', B772: 'Boeing 777-200', B77L: 'Boeing 777F', B77W: 'Boeing 777-300ER', B788: 'Boeing 787-8', B789: 'Boeing 787-9', B78X: 'Boeing 787-10', BCS1: 'Airbus A220-100', BCS3: 'Airbus A220-300', E170: 'Embraer 170', E75L: 'Embraer 175', E190: 'Embraer 190', E195: 'Embraer 195', E290: 'Embraer E190-E2', E295: 'Embraer E195-E2', CRJ9: 'Bombardier CRJ900', AT76: 'ATR 72-600', AT75: 'ATR 72-500', DH8D: 'Dash 8 Q400', MD11: 'McDonnell MD-11', C172: 'Cessna 172', EC35: 'Hubschrauber EC135' };
+const route = p => p && routen.get(p.cs) || null;
+const stadt = a => { let c = (a.city || a.name || '').trim(); c = c.includes(',') ? c.split(',').pop().trim() : c; return (DEUTSCH[c] || c).slice(0, 15); };
+const code = a => a.iata || a.icao || '?';
+function nummer(p){ const r = route(p), c = r && /[A-Z]/.test(r.iata || '') ? r.iata : p.cs || p.reg || p.hex.toUpperCase(); return c.replace(/^([A-Z]{2,3}|[A-Z]\d|\d[A-Z])(\d+[A-Z]*)$/, '$1 $2'); }
+function reise(p, l){
+  const r = route(p); if (!r || r.origin.lat == null || r.destination.lat == null) return null;
+  const la = S.lat - l.y / 111320, lo = S.lon + l.x / (111320 * Math.cos(rad(S.lat)));
+  const rest = abstand(la, lo, r.destination.lat, r.destination.lon).d, weg = abstand(r.origin.lat, r.origin.lon, la, lo).d;
+  const min = rest > 300000 ? rest / 235 / 60 + 15 : p.gs > 30 ? rest / p.gs / 60 * 1.08 : null;
+  return { rest, weg, min, ganz: abstand(r.origin.lat, r.origin.lon, r.destination.lat, r.destination.lon).d, anteil: Math.max(0, Math.min(1, weg / Math.max(1, weg + rest))) };
+}
+const dauer = m => m < 60 ? `${Math.max(1, Math.round(m))} Min` : `${Math.floor(Math.round(m) / 60)} Std ${Math.round(m) % 60} Min`;
+function status(p, l, w){
+  const auf = p.vs > 2.5, ab = p.vs < -2.5;
+  if (!w) return auf ? 'Im Steigflug' : ab ? 'Im Sinkflug' : 'Im Reiseflug';
+  if (l.h < 2500 && auf) return w.weg < 80000 ? 'Gerade gestartet' : 'Im Steigflug';
+  if (l.h < 2500 && ab) return w.rest < 60000 ? 'Landet gleich' : 'Im Sinkflug';
+  return w.min == null ? `Noch ${km(w.rest)}` : w.min <= 2 ? 'Landet gleich' : `Landet in ${dauer(w.min)}`;
+}
+const setze = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+const ohneLogo = new Set();
+function logo(el, p){
+  const icao = /^[A-Z]{3}\d/.test(p.cs) ? p.cs.slice(0, 3) : '', kurz = icao ? nummer(p).split(' ')[0].slice(0, 3) : '✈︎', k = icao + kurz;
+  if (el._k === k) return; el._k = k; el.style.backgroundImage = ''; el.textContent = kurz;
+  if (!icao || ohneLogo.has(icao)) return;
+  const b = new Image(); b.onload = () => { if (el._k === k) { el.textContent = ''; el.style.backgroundImage = `url(${b.src})`; } }; b.onerror = () => ohneLogo.add(icao); b.src = '/api/logo?icao=' + icao;
+}
+
+// ---------- Karte und Kamera ----------
+const welt = $('welt'), ich = $('ich'), stufen = new Map();
+const kam = new Federn({ cx: 0, cy: 0, lk: Math.log(.03), fx: W / 2, fy: H / 2 });
+let frei = 0, N = kante(W), kartenLauf = 0, kamEnde = 0;
+const RUHE = [0, .1, .25, .5, .9, 1.6, 2.6, 15, 30];       // Zeitpunkte der Bewegung zwischen zwei Datenabrufen (s)
+const bild = (c, p) => { const k = Math.exp(c.lk); return `translate(${((p.x - c.cx) * k + c.fx).toFixed(2)}px,${((p.y - c.cy) * k + c.fy).toFixed(2)}px)`; };
+const bildStufe = (c, R) => { const k = Math.exp(c.lk), s = k * 2000 * R / N; return `translate(${((-R * 1000 - c.cx) * k + c.fx).toFixed(2)}px,${((-R * 1000 - c.cy) * k + c.fy).toFixed(2)}px) scale(${s.toFixed(5)})`; };
+function stufenWahl(c){                                   // kleinste Stufe, die den ganzen Bildschirm füllt
+  const k = Math.exp(c.lk), m = Math.max(Math.abs(c.cx - c.fx / k), Math.abs(c.cx + (W - c.fx) / k), Math.abs(c.cy - c.fy / k), Math.abs(c.cy + (H - c.fy) / k)) / 1000;
+  const da = STUFEN.filter(R => stufen.has(R)); return da.find(R => R >= m) || da[da.length - 1];
+}
+function zeigeWelt(){
+  const t0 = jetzt(), rest = kamEnde - t0, an = stufenWahl(kam.ziel());
+  for (const [R, el] of stufen) {
+    const soll = R === an; clearTimeout(el._z);
+    if (soll) { el.style.display = 'block'; if (!el.classList.contains('an')) { el.offsetWidth; el.classList.add('an'); } }
+    else if (el.classList.contains('an')) { const weg = () => { el.classList.remove('an'); el._z = setTimeout(() => el.style.display = 'none', 400); }; R < an ? weg() : el._z = setTimeout(weg, 450); }
+  }
+  // Kamera fährt: fein abgetastet. Kamera steht: nur die Flugzeuge gleiten weiter.
+  const n = 44, zeiten = rest > 0 ? Array.from({ length: n + 1 }, (_, i) => rest * i / n) : RUHE.map(s => s * 1000);
+  const ende = zeiten[zeiten.length - 1], cs = zeiten.map(t => rest > 0 ? kam.bei(t0 + t) : kam.ziel());
+  if (rest > 0 || welt._steht !== kamEnde) {
+    for (const [R, el] of stufen) if (el.style.display !== 'none') spieleBilder(el, cs.map((c, i) => ({ transform: bildStufe(c, R), offset: zeiten[i] / ende })), t0, ende);
+    spieleBilder(ich, cs.map((c, i) => ({ transform: bild(c, { x: 0, y: 0 }), offset: zeiten[i] / ende })), t0, ende);
+    if (rest <= 0) welt._steht = kamEnde;
+  }
+  for (const p of flieger.values()) if (p.el) spieleBilder(p.el, cs.map((c, i) => ({ transform: bild(c, wo(p, t0 + zeiten[i])), offset: zeiten[i] / ende })), t0, ende);
+  clearTimeout(welt._z); if (rest > 0) welt._z = setTimeout(zeigeWelt, rest + 20);
+}
+function fahre(ziel, art = { resp: .85, damp: .9 }){ kam.nach(ziel, art); kamEnde = jetzt() + 1500; welt._steht = 0; zeigeWelt(); }
+const grenzen = () => ({ min: Math.log(Math.max(W, H) / 150000), max: Math.log(W / 7000) });
+function ausschnitt(){                                    // Du und das Flugzeug im freien Teil des Bildschirms
+  const links = zustand === 'karte' ? 620 * u : 0, oben = zustand === 'karte' ? 30 * u : 110 * u, unten = 120 * u;
+  const bw = W - links, bh = H - oben - unten, p = flieger.get(held), l = p ? lage(p, jetzt() + 6000) : null;
+  const g = grenzen(), mitte = { fx: links + bw / 2, fy: oben + bh / 2 };
+  if (!l) return { cx: 0, cy: 0, lk: Math.max(g.min, Math.log(Math.min(bw, bh) / 2 / (S.rad * 1000))), ...mitte };
+  const k = Math.min((bw - 260 * u) / Math.max(1, Math.abs(l.x)), (bh - 190 * u) / Math.max(1, Math.abs(l.y)));
+  return { cx: l.x / 2, cy: l.y / 2, lk: Math.max(g.min, Math.min(Math.log(W / (zustand === 'karte' ? 15000 : 24000)), Math.log(k))), ...mitte };
+}
+function folge(sofort){
+  if (frei > Date.now() && !sofort) return;
+  const a = ausschnitt(), z = kam.ziel(), k = Math.exp(z.lk);
+  // Nur nachfahren, wenn es sich lohnt. Eine stehende Karte kostet keine Rechenzeit.
+  if (sofort || Math.abs(a.lk - z.lk) > .22 || Math.hypot(a.cx - z.cx, a.cy - z.cy) * k > 90 * u) fahre(a, sofort ? undefined : { resp: 1.2, damp: 1 });
+}
+function ladeKarten(){
+  const lauf = ++kartenLauf; for (const el of stufen.values()) el.remove(); stufen.clear();
+  karten(S.lat, S.lon, N, [32, 20, 13, 51, 8, 82], (R, b) => {
+    b.className = 'stufe'; b.style.cssText = `width:${N}px;height:${N}px;z-index:0;display:none`;
+    // kleinere (schärfere) Stufen liegen oben
+    const nach = [...stufen].filter(([r]) => r > R).sort((x, y) => x[0] - y[0])[0];
+    nach ? nach[1].after(b) : welt.prepend(b);
+    stufen.set(R, b); welt._steht = 0; zeigeWelt();
+  }, () => lauf === kartenLauf).catch(e => { console.warn('Karte', e); if (lauf === kartenLauf) setTimeout(() => lauf === kartenLauf && ladeKarten(), 120000); });
+}
+
+// ---------- Flugzeuge auf der Karte ----------
+const FORM = { n: 'M0-10.8C1-10.8 1.3-9.6 1.3-8V-3L10.4 3.6V5.4L1.3 2.4 1 7.4 4 9.6V11L0 10 -4 11V9.6L-1 7.4-1.3 2.4-10.4 5.4V3.6L-1.3-3V-8C-1.3-9.6-1-10.8 0-10.8Z',
+  w: 'M0-12C1.3-12 1.6-10.6 1.6-9V-3.4L12 4.4V6.4L1.6 2.8 1.2 8 4.8 10.4V12L0 10.8-4.8 12V10.4L-1.2 8-1.6 2.8-12 6.4V4.4L-1.6-3.4V-9C-1.6-10.6-1.3-12 0-12Z',
+  p: 'M0-9C1-9 1.2-8 1.2-7V-3.2H10V-.8L1.2 0 .8 6.4 3.6 7.6V9L0 8.4-3.6 9V7.6L-.8 6.4-1.2 0-10-.8V-3.2H-1.2V-7C-1.2-8-1-9 0-9Z' };
+const form = t => /^(A3[03458]|B7[4678]|MD11|A30)/.test(t) && !/^A3(18|19)/.test(t) ? 'w' : /^(AT[4-7]|DH8|C1|C2|P28|DA4|SR2)/.test(t) ? 'p' : 'n';
+function maleFlieger(liste){
+  const zeig = new Set(liste.slice(0, MAX_FLIEGER).map(x => x.p)); if (flieger.get(held)) zeig.add(flieger.get(held));
+  for (const p of flieger.values()) {
+    if (!zeig.has(p)) { if (p.el) { p.el.remove(); p.el = null; } continue; }
+    if (!p.el) {
+      p.el = document.createElement('div'); p.el.className = 'punkt flieger';
+      p.el.innerHTML = `<span class="welle"></span><span class="welle"></span><div class="gross"><div class="dreh"><span class="spur"></span><svg viewBox="-12 -12 24 24"><path d="${FORM[form(p.typ)]}"/></svg></div></div><b></b>`;
+      welt.append(p.el); p.neu = true;
+    }
+    const dreh = p.el.querySelector('.dreh'), g = Math.round(p.kurs); if (p.g !== g) { p.g = g; dreh.style.transform = `rotate(${g}deg)`; }
+    setze(p.el.querySelector('b'), nummer(p));
+    p.el.classList.toggle('held', p.hex === held); p.el.classList.toggle('laut', lage(p).laut);
+  }
+  // Schilder nur dort, wo Platz ist
+  const c = kam.ziel(), k = Math.exp(c.lk), belegt = [];
+  const reihe = [...zeig].map(p => ({ p, l: lage(p) })).sort((a, b) => (b.p.hex === held) - (a.p.hex === held) || a.l.d - b.l.d);
+  for (const { p, l } of reihe) { const x = l.x * k, y = l.y * k, eng = belegt.some(b => Math.abs(b.x - x) < 130 * u && Math.abs(b.y - y) < 74 * u); p.el.classList.toggle('eng', eng); belegt.push({ x, y }); }
+}
+
+// ---------- Inseln ----------
+let held = null, zustand = 'ruhig', menue = 'leiste', gewaehlt = 0, offenSeit = 0;
+const A = { ruhig: $('aRuhig'), pille: $('aPille'), karte: $('aKarte'), mehr: $('aMehr') }, B = { leiste: $('bLeiste'), liste: $('bListe'), einst: $('bEinst') };
+function formA(z){
+  if (z === 'karte') return { x: 20 * u, y: 24 * u, w: 600 * u, h: H - 44 * u, r: 44 * u };
+  if (z === 'mehr') return { x: 20 * u, y: 24 * u, w: W - 40 * u, h: H - 44 * u, r: 44 * u };
+  const w = A[z].offsetWidth; return { x: (W - (menue === 'leiste' ? 0 : 580 * u) - w) / 2, y: 28 * u, w, h: 84 * u, r: 42 * u };
+}
+function formB(m){
+  if (m === 'leiste') { const w = B.leiste.offsetWidth, weg = zustand === 'mehr' ? 130 * u : 0; return { x: W - 20 * u - w, y: H - 104 * u + weg, w, h: 84 * u, r: 42 * u }; }
+  return { x: W - 580 * u, y: 24 * u, w: 560 * u, h: H - 44 * u, r: 44 * u };
+}
+const inselA = new Insel($('a'), { x: W / 2 - 40, y: -120 * u, w: 80, h: 84 * u, r: 42 * u }), inselB = new Insel($('b'), { x: W - 120, y: H + 20, w: 100, h: 84 * u, r: 42 * u });
+function stelleGroessen(){
+  A.karte.style.height = B.liste.style.height = B.einst.style.height = H - 44 * u + 'px';
+  A.mehr.style.cssText += `;left:${600 * u}px;width:${W - 640 * u}px;height:${H - 44 * u}px`;
+}
+function gestaffelt(el, start, schritt, art){ el.querySelectorAll('[data-s]').forEach((e, i) => blendeEin(e, { warte: start + i * schritt, ...art })); }
+function zeigeA(z, { sofort } = {}){
+  const alt = zustand; if (alt === z && !sofort) return; zustand = z;
+  const hatKarte = x => x === 'karte' || x === 'mehr', gross = hatKarte(z) && !(alt === 'mehr' && z === 'karte');
+  fuelle();
+  if (hatKarte(alt) && !hatKarte(z)) blendeAus(A.karte); else if (!hatKarte(alt) && alt !== z) blendeAus(A[alt]);
+  if (alt === 'mehr' && z !== 'mehr') blendeAus(A.mehr, 90);
+  inselA.nach(formA(z), gross ? AUF : ZU);
+  if (hatKarte(z) && !hatKarte(alt)) { blendeEin(A.karte, { warte: 50, dy: 0, s: 1 }); gestaffelt(A.karte, 50, 30); weg(true); }
+  else if (!hatKarte(z)) blendeEin(A[z], { warte: 70, dy: 0, s: .9 });
+  if (z === 'mehr') { A.mehr.style.visibility = 'visible'; gestaffelt(A.mehr, 110, 34, { dx: -50, dy: 0 }); }
+  offenSeit = Date.now(); $('a').style.zIndex = z === 'mehr' ? 8 : 6;
+  if (z === 'mehr' || alt === 'mehr') inselB.nach(formB(menue), ZU);
+  folge(z !== 'mehr' && alt !== 'mehr');
+}
+function zeigeB(m){
+  if (menue === m) return; blendeAus(B[menue]); menue = m; fuelleB();
+  inselB.nach(formB(m), m === 'leiste' ? ZU : AUF);
+  if (m === 'leiste') blendeEin(B.leiste, { warte: 120, dy: 0 });
+  if (zustand === 'pille' || zustand === 'ruhig') inselA.nach(formA(zustand), AUF);       // Platz machen
+  if (m !== 'leiste') { blendeEin(B[m], { warte: 50, dy: 0, s: 1 }); if (m === 'liste') [...$('zeilen').children].slice(0, 9).forEach((e, i) => blendeEin(e, { warte: 60 + i * 26, dy: 30 })); }
+  offenSeit = Date.now();
+}
+let wegP = null;
+const wegF = new Federn({ p: 0 });
+function weg(vonVorn){                                    // Fortschrittsbalken und Flieger darauf
+  const p = flieger.get(held), w = p && reise(p, lage(p)), box = A.karte.querySelector('.weg'); box.style.visibility = w ? '' : 'hidden'; if (!w) { wegP = null; return; }
+  if (!vonVorn && wegP !== null && Math.abs(w.anteil - wegP) < .002) return;
+  if (vonVorn) wegF.setze({ p: 0 }); wegP = w.anteil;
+  const t0 = jetzt() + (vonVorn ? 200 : 0), b = box.offsetWidth, r = 52 * u; wegF.nach({ p: w.anteil }, { resp: .9, damp: .82 }, t0);
+  const pr = Array.from({ length: 41 }, (_, i) => Math.max(0, Math.min(1, wegF.bei(t0 + i * 40).p))), x = v => `translateX(${((b - r) * v).toFixed(2)}px)`;
+  spieleBilder(box.querySelector('u'), pr.map(v => ({ transform: `translateX(${(((b - r) * v + r / 2) / b * 100 - 100).toFixed(3)}%)` })), t0, 1600);
+  for (const el of [box.querySelector('svg'), box.querySelector('s')]) spieleBilder(el, pr.map(v => ({ transform: x(v) })), t0, 1600);
+}
+function wert(el, t, ab){ setze(el, t); el.classList.toggle('l', t.length > ab); }
+function fuelle(){
+  const p = flieger.get(held); if (!p) return;
+  const l = lage(p), r = route(p), w = reise(p, l), K = A.karte;
+  logo(A.pille.querySelector('.logo'), p); setze(A.pille.querySelector('.pnr'), nummer(p)); setze(A.pille.querySelector('.pweg'), r ? `${code(r.origin)} → ${code(r.destination)}` : km(l.d));
+  logo(K.querySelector('.kopf .logo'), p); setze(K.querySelector('.nr'), nummer(p));
+  setze(K.querySelector('.sub'), [p.typ, p.reg].filter(Boolean).join(' / ') || 'Typ unbekannt');
+  const c = K.querySelector('.codes'), o = K.querySelector('.orte'), a = r ? [code(r.origin), code(r.destination)] : ['Route unbekannt', ''];
+  c.className = 'codes' + (!r ? ' ohne' : a.join('').length > 6 ? ' lang' : '');
+  [0, 1].forEach(i => { setze(c.children[i], a[i]); setze(o.children[i], r ? stadt(i ? r.destination : r.origin) : ''); });
+  const st = status(p, l, w), landet = p.vs < -2.5 || st.startsWith('Landet'), src = `../astrotoo/icons/muc-${landet ? 'arrival' : 'departure'}.svg`, im = K.querySelector('.lage img');
+  if (im.getAttribute('src') !== src) im.src = src; setze(K.querySelector('.lage span'), st); K.querySelector('.hoer').hidden = !l.laut;
+  wert($('wH'), z0.format(Math.round(l.h / 10) * 10) + ' m', 8); wert($('wE'), km(l.d), 8); wert($('wR'), RICHT[Math.round(l.b / 45) % 8], 7);
+  const an = w && w.min != null ? new Date(Date.now() + w.min * 60000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr' : '–';
+  const m = [['Tempo', z0.format(p.gs * 3.6) + ' km/h'], ['Steigrate', (p.vs > .5 ? '+' : '') + z1.format(Math.abs(p.vs) < .5 ? 0 : p.vs) + ' m/s'], ['Noch in der Luft', w && w.min != null ? dauer(w.min) : '–'], ['Ankunft, deine Zeit', an],
+    ['Strecke', w ? km(w.ganz) : '–'], ['Noch', w ? km(w.rest) : '–'], ['Airline', r && r.airline || '–'], ['Flugzeug', TYP[p.typ] || p.typ || '–']];
+  if (!A.mehr.children.length) A.mehr.innerHTML = m.map(x => `<div class="wert" data-s>${x[0]}<b></b></div>`).join('');
+  m.forEach((x, i) => wert(A.mehr.children[i].lastChild, x[1], 10));
+}
+function fuelleB(){
+  const liste = sichtbar(); setze($('zListe'), liste.length === 1 ? '1 Flug' : `${liste.length} Flüge`);
+  if (menue === 'leiste') { const f = formB('leiste'); if (Math.abs(f.w - inselB.f.ziel().w) > 1) inselB.nach(f, AUF); }
+  if (menue !== 'liste') return;
+  const box = $('zeilen');
+  while (box.children.length > liste.length) box.lastChild.remove();
+  liste.forEach(({ p, l }, i) => {
+    let z = box.children[i]; if (!z) { z = document.createElement('button'); z.className = 'zeile'; z.innerHTML = '<div class="logo"></div><div><span></span><small></small></div><span></span>'; box.append(z); }
+    const r = route(p); z.dataset.hex = p.hex; z.classList.toggle('held', p.hex === held); logo(z.firstChild, p);
+    setze(z.children[1].firstChild, nummer(p)); setze(z.querySelector('small'), r ? `${stadt(r.origin)} → ${stadt(r.destination)}` : TYP[p.typ] || 'Route unbekannt'); setze(z.lastChild, km(l.d));
+  });
+}
+
+// ---------- Wer ist dran? ----------
+const sichtbar = () => [...flieger.values()].map(p => ({ p, l: lage(p) })).filter(x => x.l.d <= S.rad * 1000).sort((a, b) => a.l.d - b.l.d);
+function waehle(hex, vonHand, seite = 0){
+  if (vonHand) { gewaehlt = Date.now(); frei = 0; }
+  if (held === hex) { if (vonHand) { if (!['karte', 'mehr'].includes(zustand)) zeigeA('karte'); else folge(true); } return; }
+  held = hex; wegP = null; const p = flieger.get(hex);
+  if (!p) { zeigeA('ruhig'); return; }
+  maleFlieger(sichtbar());
+  if (zustand === 'ruhig') return zeigeA('karte');
+  if (zustand === 'pille' && vonHand) return zeigeA('karte');
+  // Die Insel zieht sich zusammen, tauscht den Inhalt und federt wieder auf
+  const z = zustand, g = formA(z), k = z === 'pille' ? { ...g, x: g.x + g.w * .16, w: g.w * .68 } : { ...g, x: g.x + (seite || 0) * -26 * u, w: g.w * .84, h: g.h * .8, r: 64 * u };
+  blendeAus(z === 'pille' ? A.pille : A.karte, 125); if (z === 'mehr') blendeAus(A.mehr, 90);
+  inselA.schlucke(k, g, () => {
+    if (zustand !== z) return; fuelle();
+    if (z === 'pille') { inselA.nach(formA('pille'), AUF); blendeEin(A.pille, { dy: 0 }); return; }
+    blendeEin(A.karte, { dy: 0, s: 1 }); gestaffelt(A.karte, 0, 30, { dx: seite * 70, dy: seite ? 0 : 18 }); weg(true);
+    if (z === 'mehr') { A.mehr.style.visibility = 'visible'; gestaffelt(A.mehr, 180, 34, { dx: -50, dy: 0 }); }
+  });
+  folge(true);
+}
+function entscheide(){
+  const liste = sichtbar(), jetzig = liste.find(x => x.p.hex === held);
+  if (jetzig && Date.now() - gewaehlt < 60000) return liste;
+  const laut = liste.filter(x => x.l.laut).sort((a, b) => b.l.db - a.l.db)[0], best = laut || liste[0];
+  if (!best) { if (held || zustand !== 'ruhig') waehle(null); return liste; }
+  // Nur wechseln, wenn es deutlich ist, sonst springt die Anzeige zwischen zwei Fliegern hin und her
+  const wechsel = !jetzig || (best.p !== jetzig.p && (laut ? !jetzig.l.laut || best.l.db > jetzig.l.db + 3 : best.l.d < jetzig.l.d * .75));
+  if (wechsel) waehle(best.p.hex);
+  return liste;
+}
+function takt(){
+  const liste = entscheide(); fuelle(); if (['karte', 'mehr'].includes(zustand)) weg(false); fuelleB(); maleFlieger(liste);
+  for (const p of flieger.values()) if (p.neu) { p.neu = false; zeigeWelt(); break; }
+  // Nach einer Minute ohne Berührung zurück zur Flugkarte
+  if (Date.now() - offenSeit > 60000) { if (zustand === 'pille' || zustand === 'mehr') zeigeA('karte'); if (menue !== 'leiste' && document.activeElement !== $('ort')) zeigeB('leiste'); }
+}
+
+// ---------- Finger ----------
+const finger = new Map(); let geste = null;
+function tippen(el, los){                                 // Wischen und Tippen auf einer Insel
+  let s = null;
+  el.addEventListener('pointerdown', e => { s = { x: e.clientX, y: e.clientY }; offenSeit = Date.now(); });
+  el.addEventListener('pointerup', e => { if (!s) return; const dx = e.clientX - s.x, dy = e.clientY - s.y, g = Math.hypot(dx, dy); s = null; los(g < 16 * u ? 'tipp' : Math.abs(dx) > 50 * u && Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'links' : 'rechts') : Math.abs(dy) > 50 * u ? (dy < 0 ? 'hoch' : 'runter') : '', e); });
+  el.addEventListener('pointercancel', () => { s = null; });
+}
+tippen($('a'), art => {
+  if (art === 'links' || art === 'rechts') { const l = sichtbar(), i = l.findIndex(x => x.p.hex === held), n = l.length; if (n > 1) waehle(l[(i + (art === 'links' ? 1 : n - 1)) % n].p.hex, true, art === 'links' ? 1 : -1); }
+  else if (zustand === 'ruhig') return;
+  else if (art === 'hoch') zeigeA(zustand === 'mehr' ? 'karte' : 'pille');
+  else if (art === 'tipp' || art === 'runter') zeigeA(zustand === 'karte' ? 'mehr' : 'karte');
+});
+$('zListe').onclick = () => zeigeB('liste'); $('zEinst').onclick = () => zeigeB('einst');
+document.querySelectorAll('.zu').forEach(b => b.onclick = () => zeigeB('leiste'));
+$('zeilen').onclick = e => { const z = e.target.closest('.zeile'); if (z) { zeigeB('leiste'); waehle(z.dataset.hex, true); } };
+$('b').addEventListener('pointerdown', () => { offenSeit = Date.now(); });
+
+function griff(){ const f = [...finger.values()], m = { x: f.reduce((s, a) => s + a.x, 0) / f.length, y: f.reduce((s, a) => s + a.y, 0) / f.length }; return { ...m, w: f.length > 1 ? Math.hypot(f[0].x - f[1].x, f[0].y - f[1].y) : 0 }; }
+function packe(){ const c = kam.bei(jetzt()), g = griff(), k = Math.exp(c.lk); kam.setze(c); kamEnde = 0; geste = { ...(geste || { weit: 0 }), lk: c.lk, w: g.w, px: (g.x - c.fx) / k + c.cx, py: (g.y - c.fy) / k + c.cy, x: g.x, y: g.y }; }
+welt.addEventListener('pointerdown', e => { welt.setPointerCapture(e.pointerId); finger.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (finger.size === 1) geste = { weit: 0, sx: e.clientX, sy: e.clientY, spur: [] }; packe(); });
+let malen = 0;
+welt.addEventListener('pointermove', e => {
+  if (!finger.has(e.pointerId) || !geste) return; finger.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  geste.weit = Math.max(geste.weit, Math.hypot(e.clientX - geste.sx, e.clientY - geste.sy)); if (geste.weit < 12 * u) return;
+  if (!malen) malen = requestAnimationFrame(ziehe);
+});
+function ziehe(){
+  malen = 0; if (!geste || !finger.size) return; frei = Date.now() + 25000; offenSeit = Date.now();
+  const g = griff(), gr = grenzen(), c = kam.ziel(), lk = Math.max(gr.min, Math.min(gr.max, g.w && geste.w ? geste.lk + Math.log(g.w / geste.w) : geste.lk)), k = Math.exp(lk);
+  const halt = v => Math.max(-60000, Math.min(60000, v));
+  const n = { cx: halt(geste.px - (g.x - c.fx) / k), cy: halt(geste.py - (g.y - c.fy) / k), lk };
+  geste.spur.push({ t: performance.now(), ...n }); if (geste.spur.length > 6) geste.spur.shift();
+  kam.setze(n); welt._steht = 0; zeigeWelt();
+}
+function los(e){
+  if (!finger.delete(e.pointerId) || !geste) return; if (finger.size) return packe();
+  const g = geste; geste = null;
+  if (g.weit < 12 * u) {
+    const c = kam.ziel(), k = Math.exp(c.lk); let best = null, bd = 60 * u;
+    for (const p of flieger.values()) if (p.el) { const l = lage(p), d = Math.hypot((l.x - c.cx) * k + c.fx - e.clientX, (l.y - c.cy) * k + c.fy - e.clientY); if (d < bd) { bd = d; best = p; } }
+    if (best) waehle(best.hex, true); else if (menue !== 'leiste') zeigeB('leiste'); else if (zustand === 'karte') zeigeA('pille'); else if (zustand === 'pille') zeigeA('karte');
+    return;
+  }
+  const a = g.spur[0], b = g.spur[g.spur.length - 1];     // Schwung mitnehmen
+  if (a && b && b.t - a.t > 8 && performance.now() - b.t < 80) { const f = 160 / (b.t - a.t); fahre({ cx: b.cx + (b.cx - a.cx) * f, cy: b.cy + (b.cy - a.cy) * f, lk: b.lk }, { resp: .6, damp: 1 }); }
+}
+welt.addEventListener('pointerup', los); welt.addEventListener('pointercancel', e => { geste = geste && { ...geste, weit: 999, spur: [] }; los(e); });
+
+// ---------- Einstellungen ----------
+function wahl(id, werte, feld){
+  const box = $(id); box.innerHTML = werte.map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('');
+  const an = () => box.querySelectorAll('button').forEach(b => b.classList.toggle('an', +b.dataset.v === S[feld])); an();
+  box.onclick = e => { const b = e.target.closest('button'); if (b) { speichere({ [feld]: +b.dataset.v }); an(); } };
+}
+function speichere(neu){
+  const ort = 'lat' in neu; Object.assign(S, neu);
+  if (!DEMO) fetch('/api/einstellungen', { ...POST, body: JSON.stringify(neu) }).catch(() => {});
+  if (ort) { for (const p of flieger.values()) if (p.el) p.el.remove(); flieger.clear(); held = null; zeigeA('ruhig'); ladeKarten(); }
+  hole(); frei = 0; folge(true);
+}
+let suche = 0;
+$('ort').oninput = () => { clearTimeout(suche); const t = $('ort').value.trim(); suche = setTimeout(() => t.length > 2 && fetch('/api/ort?q=' + encodeURIComponent(t)).then(r => r.json()).then(l => {
+  if (!Array.isArray(l) || $('ort').value.trim() !== t) return; const box = $('treffer'); box.textContent = '';
+  l.forEach((o, i) => { const b = document.createElement('button'); b.className = 'zeile'; b.textContent = o.name; b.onclick = () => { box.textContent = ''; $('ort').value = ''; $('ort').placeholder = o.name; $('ort').blur(); zeigeB('leiste'); speichere({ lat: o.lat, lon: o.lon, ort: o.name }); }; box.append(b); blendeEin(b, { warte: i * 30 }); });
+}).catch(() => {}), 450); };
+
+// ---------- Daten ----------
+const DEMOROUTEN = {}; let demo = null, holt = false, holZeit = 0;
+async function hole(){
+  clearTimeout(holZeit); holZeit = setTimeout(hole, HOLEN); if (holt) return; holt = true; const wo0 = S.lat + '|' + S.lon;
+  try {
+    const r = demo ? null : await fetch(`/api/ac?lat=${S.lat}&lon=${S.lon}&dist=${Math.ceil(S.rad * 1.4 / 1.852)}`);
+    if (demo || r.ok) { const j = demo ? { ac: demo() } : await r.json(); if (wo0 === S.lat + '|' + S.lon) { nimm(j.ac); takt(); zeigeWelt(); folge(); } }
+  } catch (e) { if (!(e instanceof TypeError && /fetch/i.test(e.message))) throw e; } finally { holt = false; }
+}
+let groesse = 0;
+addEventListener('resize', () => { clearTimeout(groesse); groesse = setTimeout(() => {
+  if (document.activeElement === $('ort') && innerWidth === W) return;                  // nur die Tastatur ging auf
+  const n = kante(innerWidth); messen(); stelleGroessen(); inselA.springe(formA(zustand)); inselB.springe(formB(menue)); if (n !== N) { N = n; ladeKarten(); } folge(true);
+}, 150); });
+
+(async () => {
+  if (DEMO) { const d = await import('./demo.js'); Object.assign(DEMOROUTEN, d.ROUTEN); demo = d.start(); }
+  else { try { Object.assign(S, await (await fetch('/api/einstellungen')).json()); } catch (e) { /* Startwerte */ } }
+  for (const k of ['lat', 'lon', 'rad']) if (q.get(k)) S[k] = +q.get(k);
+  await Promise.race([document.fonts.load('600 20px Muc').then(() => document.fonts.load('500 20px Muc')), new Promise(r => setTimeout(r, 2500))]);
+  $('ort').placeholder = S.ort || 'Adresse oder Ort suchen';
+  wahl('rad', [[10, '10 km'], [20, '20 km'], [40, '40 km'], [60, '60 km']], 'rad'); wahl('alt', [[2, 'EG'], [5, '1'], [8, '2'], [10, '3'], [14, '4'], [20, '5+']], 'alt');
+  stelleGroessen(); setze($('zListe'), '0 Flüge'); kam.setze(ausschnitt());
+  inselA.nach(formA('ruhig'), AUF); blendeEin(A.ruhig, { warte: 150, dy: 0 }); inselB.nach(formB('leiste'), AUF); blendeEin(B.leiste, { warte: 200, dy: 0 });
+  ladeKarten(); hole(); setInterval(takt, 1000); zeigeWelt();
+  // Lebenszeichen: Daran erkennt der Wächter, dass eine neue Version wirklich läuft
+  const puls = () => { setze($('ver'), (window.VERSION || '').slice(0, 12)); fetch('/api/puls', { ...POST, body: JSON.stringify({ version: window.VERSION }) }).catch(() => {}); };
+  setTimeout(puls, 4000); setInterval(puls, 30000);
+})();
+window.FF = { zeigeA, zeigeB, waehle, sichtbar, stufen, zustand: () => [zustand, menue, held], A, kam };
