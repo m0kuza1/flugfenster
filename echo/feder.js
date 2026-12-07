@@ -60,22 +60,25 @@ export function blendeAus(el, dauer = 110){
 // Vier Kreise und zwei Rechtecke statt Breite/Höhe: kein Neuzeichnen, nur Verschieben und Skalieren.
 export class Insel {
   constructor(el, rect){
-    this.el = el; this.f = new Federn(rect); this.wartet = 0;
+    this.el = el; this.f = new Federn(rect); this.wartet = 0; this.offen = null;
     const neu = c => { const d = document.createElement('i'); d.className = c; return d; };
     this.schatten = neu('sch'); this.k = [0, 1, 2, 3].map(() => neu('kr')); this.q = neu('re'); this.h = neu('re');
     el.prepend(this.schatten, ...this.k, this.q, this.h);
     this.huelle = el.querySelector('.huelle');
     // Jeder Inhalt bekommt eine Hülle, die mit der Form mitwächst. So ragt nie etwas heraus.
-    this.inhalt = [...this.huelle.children].map(k => { const s = document.createElement('div'); s.className = 'skal'; k.replaceWith(s); s.append(k); return { s, k }; });
+    this.inhalt = [...(this.huelle ? this.huelle.children : [])].map(k => { const s = document.createElement('div'); s.className = 'skal'; k.replaceWith(s); s.append(k); return { s, k }; });
     this._male(0);
   }
-  nach(rect, art = AUF){ clearTimeout(this.wartet); this.f.nach(rect, art); this._male(950); }
+  nach(rect, art = AUF){ this.f.nach(rect, art); this._male(950); }
+  fertig(){ if (!this.offen) return; clearTimeout(this.wartet); const o = this.offen; this.offen = null; o(); }   // angefangenes Schlucken zu Ende bringen
   // Kurz zusammenziehen, dann mit Schwung wieder auf: der Moment, in dem ein neues Flugzeug kommt
   schlucke(klein, gross, mitte){
+    this.fertig();
     this.nach(klein, ZU);
-    this.wartet = setTimeout(() => { mitte(); this.nach(gross, AUF); }, 130);
+    this.offen = () => { mitte(); this.nach(gross, AUF); };
+    this.wartet = setTimeout(() => this.fertig(), 130);
   }
-  springe(rect){ clearTimeout(this.wartet); this.f.setze(rect); this._male(0); }
+  springe(rect){ this.fertig(); this.f.setze(rect); this._male(0); }
   _male(dauer){
     const t0 = jetzt(), n = dauer ? 48 : 1, f = this.f; dauer = dauer || 1;
     const werte = Array.from({ length: n + 1 }, (_, i) => { const r = f.bei(t0 + dauer * i / n); r.r = Math.max(1, Math.min(r.r, r.w / 2, r.h / 2)); return r; });
@@ -87,6 +90,9 @@ export class Insel {
     los(this.q, r => `translate(${z(r.x)}px,${z(r.y + r.r)}px) scale(${(r.w / 100).toFixed(5)},${(Math.max(0, r.h - 2 * r.r) / 100).toFixed(5)})`);
     los(this.h, r => `translate(${z(r.x + r.r)}px,${z(r.y)}px) scale(${(Math.max(0, r.w - 2 * r.r) / 100).toFixed(5)},${(r.h / 100).toFixed(5)})`);
     los(this.schatten, r => `translate(${z(r.x)}px,${z(r.y)}px) scale(${(r.w / 200).toFixed(5)},${(r.h / 200).toFixed(5)})`);
+    if (this.beiStart && dauer > 1) this.beiStart();
+    if (this.beiRuhe) { clearTimeout(this.ruheZeit); this.ruheZeit = setTimeout(() => this.beiRuhe(this.f.ziel()), dauer > 1 ? 800 : 0); }
+    if (!this.huelle) return;
     los(this.huelle, r => `translate(${z(r.x)}px,${z(r.y)}px)`);
     for (const { s, k } of this.inhalt) {
       if (k.dataset.fest != null) continue;

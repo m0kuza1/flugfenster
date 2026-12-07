@@ -133,6 +133,8 @@ def speichere_einstellungen(neu):
             if not lo <= v <= hi:
                 raise ValueError(f"{k} außerhalb des erlaubten Bereichs")
             e[k] = v
+    if neu.get("modus") in ("auto", "hell", "dunkel"):
+        e["modus"] = neu["modus"]
     if "ort" in neu:
         e["ort"] = str(neu["ort"])[:80]
     schreibe(DATEN / "einstellungen.json", json.dumps(e, ensure_ascii=False).encode("utf-8"))

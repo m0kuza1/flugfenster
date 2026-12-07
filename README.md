@@ -29,7 +29,10 @@ Feste Werte per Link gehen auch: `?lat=13.7466&lon=100.5347&dir=90&fov=100&rad=3
 
 München-Stil wie auf dem Astrotoo, für Touch. Mit `?demo` laufen feste Testflüge um Köln.
 
-- Antippen: Details. Wischen links/rechts: nächster Flug. Wischen hoch oder Karte antippen: große Karte. Karte ziehen und mit zwei Fingern zoomen. Pille unten rechts: Liste und Einstellungen.
+- Antippen: Details. Wischen links/rechts: nächster Flug. Wischen hoch oder Karte antippen: große Karte. Karte ziehen und mit zwei Fingern zoomen.
+- Dock unten: Flug, große Karte, Liste (mit Anzahl), Einstellungen. Nach 60 s ohne Berührung geht es aus Details, Liste und Einstellungen zurück zum Flug, die große Karte bleibt.
+- Glas: kein `backdrop-filter`, sondern eine einmal gerechnete unscharfe 320-px-Kopie der Karte, die hinter Dock und Insel mitwandert.
+- Hell/Dunkel/Auto in den Einstellungen, Auto nach Sonnenstand am Standort. Zum Testen `?modus=dunkel`.
 - `feder.js`: Federn werden vorberechnet und laufen auf der Grafikeinheit (nur transform/opacity). Keine Breiten, Höhen, Filter oder Canvas pro Bild animieren.
 - `karte.js`: Karte wird je Standort einmal in sechs Maßstäben gerechnet und als Bild gespeichert. Nach Änderung am Aussehen `STIL` hochzählen.
 - Routen aus adsbdb, die geografisch nicht passen können, werden ausgeblendet (`route()` in `app.js`).
