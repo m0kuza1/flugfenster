@@ -43,12 +43,12 @@ München-Stil wie auf dem Astrotoo, für Touch. Mit `?demo` laufen feste Testfl�
 
 1. Jailbreak und LineageOS nach Derek Seaman: Echo Show 5 Gen 1/2 oder 8 Gen 1, Fire OS 6.5.7.1 bis 6.5.7.4.
 2. Termux, Termux:Boot (beide aus F-Droid) und Fully Kiosk installieren.
-3. In Termux `bash einrichten.sh <git-adresse> <name> <zweig>` (liegt in `geraet/`).
+3. In Termux `bash einrichten.sh git@github.com:m0kuza1/flugfenster.git <name> <zweig>` (liegt in `geraet/`).
 4. Fully Kiosk: Startseite `http://127.0.0.1:8765/echo/`.
 
 ## Updates aus der Ferne
 
-`geraet/waechter.py` fragt stündlich den Zweig ab, probiert die neue Version auf einem Nebenport, schaltet um und geht zurück, wenn die Oberfläche kein Lebenszeichen schickt. Geplant: Zweig `main` für Nelsons Gerät, `stable` für verschenkte. Der Wächter selbst wird nicht automatisch erneuert. Einstellungen aus der Ferne: `geraete/<name>.json` mit höherer `rev`.
+`geraet/waechter.py` fragt stündlich den Zweig ab, probiert die neue Version auf einem Nebenport, schaltet um und geht zurück, wenn die Oberfläche kein Lebenszeichen schickt. Zweig `main` ist für Nelsons Gerät, `stable` für verschenkte: erst nach `main`, dort ansehen, dann `git push origin main:stable`. Das Repo ist privat, jedes Gerät bekommt einen eigenen Lese-Schlüssel (Deploy Key). Der Wächter selbst wird nicht automatisch erneuert. Einstellungen aus der Ferne: `geraete/<name>.json` mit höherer `rev`.
 
 ## Grenzen
 

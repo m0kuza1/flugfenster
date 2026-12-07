@@ -9,7 +9,7 @@ pkg install -y python git openssh
 echo "Diesen Schlüssel bei GitHub als Deploy Key OHNE Schreibrecht eintragen:"; cat ~/.ssh/id_ed25519.pub
 read -r -p "Fertig? Enter drücken. " _
 mkdir -p ~/flugfenster ~/.termux/boot; cd ~/flugfenster
-[ -d repo.git ] || git clone --bare "$ADRESSE" repo.git
+[ -d repo.git ] || git clone --bare --depth 1 --single-branch -b "$ZWEIG" "$ADRESSE" repo.git
 git --git-dir=repo.git show "$ZWEIG:geraet/waechter.py" > waechter.py
 printf '{"id": "%s", "zweig": "%s"}\n' "$NAME" "$ZWEIG" > geraet.json
 cat > ~/.termux/boot/flugfenster <<'S'
