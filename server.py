@@ -196,7 +196,9 @@ class Handler(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         if not any(b"cache-control" in h.lower() for h in getattr(self, "_headers_buffer", [])):
-            self.send_header("Cache-Control", "no-cache")
+            # Nie zwischenspeichern: Nach einem Zurückrollen ist die gute Datei ÄLTER als die kaputte,
+            # der Browser würde sonst die kaputte behalten.
+            self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
     def send_png(self, bild, cache="no-cache"):
