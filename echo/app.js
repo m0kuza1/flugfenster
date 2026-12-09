@@ -401,11 +401,21 @@ function speichere(neu, vomServer){
   if ('modus' in neu) { stimmung(); if (Object.keys(neu).length === 1) return; }
   hole(); frei = 0; folge(true);
 }
-let suche = 0;
-$('ort').oninput = () => { clearTimeout(suche); const t = $('ort').value.trim(); suche = setTimeout(() => t.length > 2 && fetch('/api/ort?q=' + encodeURIComponent(t)).then(r => r.json()).then(l => {
-  if (!Array.isArray(l) || $('ort').value.trim() !== t) return; const box = $('treffer'); box.textContent = '';
-  l.forEach((o, i) => { const b = document.createElement('button'); b.className = 'zeile'; b.textContent = o.name; b.onclick = () => { box.textContent = ''; $('ort').value = ''; $('ort').placeholder = o.name; $('ort').blur(); gehe('flug'); speichere({ lat: o.lat, lon: o.lon, ort: o.name }); }; box.append(b); blendeEin(b, { warte: i * 30 }); });
-}).catch(() => {}), 450); };
+let suche = 0, sucheNr = 0;
+const treffer = $('treffer'), hinweis = t => { treffer.innerHTML = ''; const d = document.createElement('div'); d.className = 'hinweis'; d.textContent = t; treffer.append(d); };
+// Beim Tippen schnelle Vorschläge, mit Enter gründlich (auch über OpenStreetMap)
+function sucheOrt(t, ganz){
+  const nr = ++sucheNr, aktuell = () => nr === sucheNr && $('ort').value.trim() === t; if (ganz) hinweis('Suche …');
+  fetch('/api/ort?q=' + encodeURIComponent(t) + (ganz ? '&ganz=1' : '')).then(r => r.json()).then(l => {
+    if (!aktuell()) return;
+    if (!Array.isArray(l)) return hinweis(ganz ? 'Suche gerade nicht erreichbar, gleich nochmal versuchen' : 'Enter drücken zum Suchen');
+    if (!l.length) return hinweis(ganz ? 'Nichts gefunden' : 'Enter drücken zum Suchen');
+    treffer.textContent = '';
+    l.forEach((o, i) => { const b = document.createElement('button'); b.className = 'zeile'; b.textContent = o.name; b.onclick = () => { treffer.textContent = ''; $('ort').value = ''; $('ort').placeholder = o.name; $('ort').blur(); gehe('flug'); speichere({ lat: o.lat, lon: o.lon, ort: o.name }); }; treffer.append(b); blendeEin(b, { warte: i * 30 }); });
+  }).catch(() => aktuell() && hinweis('Kein Internet'));
+}
+$('ort').oninput = () => { clearTimeout(suche); const t = $('ort').value.trim(); if (t.length < 3) { sucheNr++; treffer.textContent = ''; return; } if (!treffer.querySelector('button')) hinweis('Enter drücken zum Suchen'); suche = setTimeout(() => sucheOrt(t, false), 450); };
+$('ort').onkeydown = e => { if (e.key !== 'Enter') return; e.preventDefault(); clearTimeout(suche); const t = $('ort').value.trim(); if (t.length > 1) sucheOrt(t, true); };
 
 // ---------- Daten ----------
 const DEMOROUTEN = {}; let demo = null, holt = false, holZeit = 0;

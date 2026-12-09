@@ -32,6 +32,7 @@ München-Stil wie auf dem Astrotoo, für Touch. Mit `?demo` laufen feste Testfl�
 - Antippen: Details. Wischen links/rechts: nächster Flug. Wischen hoch oder Karte antippen: große Karte. Karte ziehen und mit zwei Fingern zoomen.
 - Dock unten: Flug, große Karte, Liste (mit Anzahl), Einstellungen. Nach 60 s ohne Berührung geht es aus Details, Liste und Einstellungen zurück zum Flug, die große Karte bleibt.
 - Glas: kein `backdrop-filter`, sondern eine einmal gerechnete unscharfe 320-px-Kopie der Karte, die hinter Dock und Insel mitwandert.
+- Standort: Einstellungen → Ort oder Adresse eintippen. Beim Tippen Vorschläge von Photon, mit Enter Suche über OpenStreetMap (Nominatim, höchstens 1 Abruf/s). Der Echo hat kein GPS.
 - Hell/Dunkel/Auto in den Einstellungen, Auto nach Sonnenstand am Standort. Zum Testen `?modus=dunkel`.
 - `feder.js`: Federn werden vorberechnet und laufen auf der Grafikeinheit (nur transform/opacity). Keine Breiten, Höhen, Filter oder Canvas pro Bild animieren.
 - `karte.js`: Karte wird je Standort einmal in sechs Maßstäben gerechnet und als Bild gespeichert. Nach Änderung am Aussehen `STIL` hochzählen.

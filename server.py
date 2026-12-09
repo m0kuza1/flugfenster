@@ -165,18 +165,66 @@ def hole_logo(icao):
     return None
 
 
-def suche_ort(q):
-    data = get_json(f"https://photon.komoot.io/api/?lang=de&limit=5&q={quote(q)}")
+# Ortssuche: Photon beim Tippen. Nominatim (OpenStreetMap) erst auf Enter, höchstens 1 Abruf/s, laut deren Regeln.
+_photon_weg = [0.0]
+_nomi = {"zuletzt": 0.0, "lock": threading.Lock()}
+
+
+def _eintrag(name, *rest, lat, lon):
+    teile = []
+    for t in (name, *rest):
+        if t and t not in teile:
+            teile.append(t)
+    return {"name": ", ".join(teile[:3]), "lat": float(lat), "lon": float(lon)}
+
+
+def suche_photon(q):
+    if time.time() - _photon_weg[0] < 600:                 # gerade gestört: nicht bei jedem Tastendruck warten
+        raise TimeoutError("Photon gestört")
+    try:
+        data = get_json(f"https://photon.komoot.io/api/?lang=de&limit=5&q={quote(q)}", timeout=3)
+    except Exception:
+        _photon_weg[0] = time.time()
+        raise
     out = []
     for f in data.get("features", []):
         p, (lon, lat) = f["properties"], f["geometry"]["coordinates"]
         strasse = " ".join(x for x in (p.get("street"), p.get("housenumber")) if x)
-        teile = []
-        for t in (p.get("name") or strasse, strasse, p.get("city"), p.get("country")):
-            if t and t not in teile:
-                teile.append(t)
-        out.append({"name": ", ".join(teile[:3]), "lat": lat, "lon": lon})
-    return out, None
+        out.append(_eintrag(p.get("name") or strasse, strasse, p.get("city"), p.get("country"), lat=lat, lon=lon))
+    return out
+
+
+def suche_nominatim(q):
+    with _nomi["lock"]:
+        warte = 1.1 - (time.time() - _nomi["zuletzt"])
+        if warte > 0:
+            time.sleep(warte)
+        _nomi["zuletzt"] = time.time()
+    data = get_json("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&addressdetails=1&accept-language=de&q="
+                    + quote(q), timeout=8)
+    out = []
+    for x in data:
+        a = x.get("address", {})
+        ort = a.get("city") or a.get("town") or a.get("village") or a.get("municipality") or a.get("county")
+        strasse = " ".join(t for t in (a.get("road"), a.get("house_number")) if t)
+        out.append(_eintrag(x.get("name") or strasse or ort, strasse, ort, a.get("country"), lat=x["lat"], lon=x["lon"]))
+    return out
+
+
+def suche_ort(q, ganz=False):
+    if ganz:                                                    # Enter: gründlich, Photon nur als Ersatz
+        try:
+            out = suche_nominatim(q)
+        except Exception:
+            out = suche_photon(q)
+    else:
+        out = suche_photon(q)
+    einmal, namen = [], set()
+    for o in out:
+        if o["name"] not in namen:
+            namen.add(o["name"])
+            einmal.append(o)
+    return einmal[:5], None
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -279,8 +327,8 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/einstellungen":
                 return self.send_json(200, lies_einstellungen())
             if u.path == "/api/ort":
-                text = q.get("q", "").strip()[:100]
-                return self.send_json(200, cached(("ort", text), 3600, lambda: suche_ort(text)) if len(text) > 2 else [])
+                text, ganz = q.get("q", "").strip()[:100], q.get("ganz") == "1"
+                return self.send_json(200, cached(("ort", text, ganz), 3600, lambda: suche_ort(text, ganz)) if len(text) > 1 else [])
             if u.path == "/api/logo":
                 icao = q.get("icao", "").upper()
                 bild = hole_logo(icao) if re.fullmatch(r"[A-Z]{3}", icao) else None

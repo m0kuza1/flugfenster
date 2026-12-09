@@ -101,6 +101,7 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 #tasten button:active svg{transform:scale(.82);transition-duration:.08s}
 #tasten .an{color:var(--blau)}#tasten .an svg{transform:scale(1.1)}#tasten .an .f{fill:currentColor}
 #zahl{position:absolute;left:calc(70*var(--u));top:calc(8*var(--u));min-width:calc(32*var(--u));height:calc(32*var(--u));border-radius:99px;padding:0 calc(8*var(--u));background:var(--balken);color:var(--chiptext);font-weight:600;font-size:calc(21*var(--u));line-height:calc(32*var(--u));text-align:center}
+.hinweis{color:var(--grau);font-size:calc(24*var(--u));padding:calc(12*var(--u)) calc(8*var(--u))}
 .feld::placeholder{color:var(--grau);opacity:1}
 #blende{position:fixed;inset:0;z-index:20;background:var(--grund);opacity:0;pointer-events:none}
 .blatt{width:calc(600*var(--u));padding:calc(26*var(--u))}
@@ -137,7 +138,7 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
   <div class="mehr" id="aMehr" data-fest></div>
   <div class="blatt" id="aListe"><div class="titel">Flüge</div><div class="rolle" id="zeilen"></div></div>
   <div class="blatt" id="aEinst"><div class="titel">Einstellungen</div><div class="rolle">
-    <div class="ueb">Standort</div><input class="feld" id="ort" placeholder="Adresse oder Ort suchen" autocomplete="off"><div id="treffer"></div>
+    <div class="ueb">Standort</div><input class="feld" id="ort" placeholder="Adresse oder Ort suchen" autocomplete="off" enterkeyhint="search"><div id="treffer"></div>
     <div class="ueb">Darstellung</div><div class="wahl" id="modus"></div>
     <div class="ueb">Umkreis</div><div class="wahl" id="rad"></div>
     <div class="ueb">Stockwerk</div><div class="wahl" id="alt"></div>
