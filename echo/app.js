@@ -71,6 +71,8 @@ function route(p){
   const ganz = abstand(o.lat, o.lon, d.lat, d.lon).d, umweg = abstand(o.lat, o.lon, S.lat, S.lon).d + abstand(S.lat, S.lon, d.lat, d.lon).d - ganz;
   return umweg < 250000 + ganz * .15 ? r : null;
 }
+// Flugzeugtyp ausgeschrieben und kurz (A320, 737-800, CRJ900)
+const typName = p => TYP[p.typ] || p.typ || '', typKurz = p => typName(p).replace(/^(Airbus|Boeing|Bombardier|McDonnell|Hubschrauber) /, '');
 const stadt = a => { let c = (a.city || a.name || '').trim(); c = c.includes(',') ? c.split(',').pop().trim() : c; return (DEUTSCH[c] || c).slice(0, 15); };
 const code = a => a.iata || a.icao || '?';
 function nummer(p){ const r = route(p), c = r && /^([A-Z]{2}|[A-Z][0-9]|[0-9][A-Z])[0-9]/.test(r.iata || '') ? r.iata : p.cs || p.reg || p.hex.toUpperCase(); return c.replace(/^([A-Z]{2,3}|[A-Z]\d|\d[A-Z])(\d+[A-Z]*)$/, '$1 $2'); }
@@ -272,9 +274,9 @@ function wert(el, t, ab){ setze(el, t); el.classList.toggle('l', t.length > ab);
 function fuelle(){
   const p = flieger.get(held); if (!p) return;
   const l = lage(p), r = route(p), w = reise(p, l), K = A.karte;
-  logo(A.pille.querySelector('.logo'), p); setze(A.pille.querySelector('.pnr'), nummer(p)); setze(A.pille.querySelector('.pweg'), r ? `${code(r.origin)} → ${code(r.destination)}` : km(l.d));
+  logo(A.pille.querySelector('.logo'), p); setze(A.pille.querySelector('.pnr'), nummer(p)); setze(A.pille.querySelector('.pweg'), r ? `${code(r.origin)} → ${code(r.destination)}` : km(l.d)); setze(A.pille.querySelector('.ptyp'), r ? typKurz(p) : '');
   logo(K.querySelector('.kopf .logo'), p); setze(K.querySelector('.nr'), nummer(p));
-  setze(K.querySelector('.sub'), [p.typ, p.reg].filter(Boolean).join(' / ') || 'Typ unbekannt');
+  setze(K.querySelector('.sub'), r ? typName(p) || 'Typ unbekannt' : p.reg || '');      // ohne Route steht der Typ schon groß in der Mitte
   const c = K.querySelector('.codes'), o = K.querySelector('.orte'), a = r ? [code(r.origin), code(r.destination)] : [TYP[p.typ] || p.typ || 'Unbekannt', ''];
   c.className = 'codes' + (!r ? ' ohne' : a.join('').length > 6 ? ' lang' : '');
   [0, 1].forEach(i => { setze(c.children[i], a[i]); setze(o.children[i], r ? stadt(i ? r.destination : r.origin) : i ? '' : 'Route unbekannt'); });
@@ -283,7 +285,7 @@ function fuelle(){
   wert($('wH'), z0.format(Math.round(l.h / 10) * 10) + ' m', 8); wert($('wE'), km(l.d), 8); wert($('wR'), RICHT[Math.round(l.b / 45) % 8], 7);
   const an = w && w.min != null ? new Date(Date.now() + w.min * 60000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr' : '–';
   const m = [['Tempo', z0.format(p.gs * 3.6) + ' km/h'], ['Steigrate', (p.vs > .5 ? '+' : '') + z1.format(Math.abs(p.vs) < .5 ? 0 : p.vs) + ' m/s'], ['Noch in der Luft', w && w.min != null ? dauer(w.min) : '–'], ['Ankunft, deine Zeit', an],
-    ['Strecke', w ? km(w.ganz) : '–'], ['Noch', w ? km(w.rest) : '–'], ['Airline', r && r.airline || '–'], ['Flugzeug', TYP[p.typ] || p.typ || '–']];
+    ['Strecke', w ? km(w.ganz) : '–'], ['Noch', w ? km(w.rest) : '–'], ['Airline', r && r.airline || '–'], ['Kennzeichen', p.reg || '–']];
   if (!A.mehr.children.length) A.mehr.innerHTML = m.map(x => `<div class="wert" data-s>${x[0]}<b></b></div>`).join('');
   m.forEach((x, i) => wert(A.mehr.children[i].lastChild, x[1], 10));
 }
@@ -293,9 +295,9 @@ function fuelleListe(){
   const box = $('zeilen');
   while (box.children.length > liste.length) box.lastChild.remove();
   liste.forEach(({ p, l }, i) => {
-    let z = box.children[i]; if (!z) { z = document.createElement('button'); z.className = 'zeile'; z.innerHTML = '<div class="logo"></div><div><span></span><small></small></div><span></span>'; box.append(z); }
+    let z = box.children[i]; if (!z) { z = document.createElement('button'); z.className = 'zeile'; z.innerHTML = '<div class="logo"></div><div><span></span><small></small></div><div class="rechts"><span></span><small></small></div>'; box.append(z); }
     const r = route(p); z.dataset.hex = p.hex; z.classList.toggle('held', p.hex === held); logo(z.firstChild, p);
-    setze(z.children[1].firstChild, nummer(p)); setze(z.querySelector('small'), r ? `${stadt(r.origin)} → ${stadt(r.destination)}` : TYP[p.typ] || 'Route unbekannt'); setze(z.lastChild, km(l.d));
+    setze(z.children[1].firstChild, nummer(p)); setze(z.children[1].lastChild, r ? `${stadt(r.origin)} → ${stadt(r.destination)}` : 'Route unbekannt'); setze(z.lastChild.firstChild, km(l.d)); setze(z.lastChild.lastChild, typKurz(p));
   });
 }
 

@@ -53,13 +53,14 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 .pille{height:calc(84*var(--u));display:flex;align-items:center;gap:calc(16*var(--u));padding:0 calc(30*var(--u)) 0 calc(14*var(--u));white-space:nowrap;font-weight:600;font-size:calc(30*var(--u))}
 .pille .logo{width:calc(58*var(--u));height:calc(58*var(--u))}
 .pille span{color:var(--grau);font-weight:500}
+.ptyp{font-style:normal;font-weight:600;font-size:calc(22*var(--u));letter-spacing:.06em;color:var(--blau);background:var(--hell);border-radius:99px;padding:calc(6*var(--u)) calc(14*var(--u))}.ptyp:empty{display:none}
 .ruhig{padding-left:calc(34*var(--u))}
 .logo{color:#252940;flex:none;display:grid;place-items:center;border-radius:28%;background:#fff center/contain no-repeat;background-origin:content-box;padding:calc(5*var(--u));font-weight:600;overflow:hidden}
 .karte{width:calc(600*var(--u));height:100%;padding:calc(22*var(--u));border-radius:calc(44*var(--u));display:flex;flex-direction:column;background:radial-gradient(ellipse 46% 48% at 54% 4%,var(--schein1),transparent),radial-gradient(ellipse 50% 40% at 6% 96%,var(--schein2),transparent)}
 .karte .kopf{display:flex;align-items:center;gap:calc(22*var(--u));height:calc(122*var(--u));flex:none}
 .karte .kopf .logo{width:calc(116*var(--u));height:calc(116*var(--u));font-size:calc(38*var(--u));border-radius:calc(24*var(--u));box-shadow:0 calc(6*var(--u)) calc(18*var(--u)) rgba(37,41,64,.13)}
 .nr{font-weight:600;font-size:calc(76*var(--u));line-height:1;white-space:nowrap}
-.sub{color:var(--grau);font-size:calc(24*var(--u));margin-top:calc(6*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:calc(330*var(--u))}
+.sub{color:var(--blau);font-weight:600;font-size:calc(28*var(--u));margin-top:calc(6*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:calc(330*var(--u))}
 .haupt{flex:1;background:var(--flaeche);border-radius:calc(34*var(--u));margin:calc(18*var(--u)) 0 calc(16*var(--u));padding:calc(24*var(--u)) calc(30*var(--u));box-shadow:0 calc(8*var(--u)) calc(22*var(--u)) rgba(37,41,64,.1);display:flex;flex-direction:column;justify-content:space-between}
 .codes{display:flex;justify-content:space-between;font-weight:600;font-size:calc(118*var(--u));line-height:1.085}
 .codes.lang{font-size:calc(96*var(--u));line-height:1.33}
@@ -110,7 +111,7 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 .zeile{background:var(--flaeche);margin-bottom:calc(10*var(--u))}.zeile.held{box-shadow:inset 0 0 0 calc(4*var(--u)) var(--blau)}.zeile:active{background:var(--lav)}
 .zeile .logo{width:calc(62*var(--u));height:calc(62*var(--u));font-size:calc(22*var(--u))}
 .zeile small{display:block;font-weight:500;font-size:calc(24*var(--u));color:var(--grau);margin-top:calc(4*var(--u));max-width:calc(330*var(--u));overflow:hidden;text-overflow:ellipsis}
-.zeile>span:last-child{margin-left:auto}
+.zeile .rechts{margin-left:auto;text-align:right}.zeile .rechts small{color:var(--blau);font-weight:600}
 .feld{width:100%;height:calc(84*var(--u));border-radius:calc(26*var(--u));background:var(--flaeche);padding:0 calc(26*var(--u));font-size:calc(28*var(--u));margin:calc(10*var(--u)) 0}
 .ueb{padding:calc(20*var(--u)) calc(10*var(--u)) 0;color:var(--blau);font-size:calc(21*var(--u));text-transform:uppercase;letter-spacing:.075em}
 .wahl{display:flex;gap:calc(10*var(--u));margin:calc(10*var(--u)) 0}
@@ -123,7 +124,7 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 <div id="linie"></div>
 <div class="insel" id="a"><div class="huelle">
   <div class="pille ruhig" id="aRuhig">Gerade ruhig</div>
-  <div class="pille" id="aPille"><span class="logo"></span><b class="pnr"></b><span class="pweg"></span></div>
+  <div class="pille" id="aPille"><span class="logo"></span><b class="pnr"></b><span class="pweg"></span><i class="ptyp"></i></div>
   <div class="karte" id="aKarte">
     <div class="kopf" data-s><div class="logo"></div><div><div class="nr"></div><div class="sub gesp"></div></div><div class="pfeil"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></div></div>
     <div class="haupt" data-s>
