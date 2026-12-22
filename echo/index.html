@@ -57,10 +57,14 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 .ruhig{padding-left:calc(34*var(--u))}
 .logo{color:#252940;flex:none;display:grid;place-items:center;border-radius:28%;background:#fff center/contain no-repeat;background-origin:content-box;padding:calc(5*var(--u));font-weight:600;overflow:hidden}
 .karte{width:calc(600*var(--u));height:100%;padding:calc(22*var(--u));border-radius:calc(44*var(--u));display:flex;flex-direction:column;background:radial-gradient(ellipse 46% 48% at 54% 4%,var(--schein1),transparent),radial-gradient(ellipse 50% 40% at 6% 96%,var(--schein2),transparent)}
-.karte .kopf{display:flex;align-items:center;gap:calc(22*var(--u));height:calc(122*var(--u));flex:none}
-.karte .kopf .logo{width:calc(116*var(--u));height:calc(116*var(--u));font-size:calc(38*var(--u));border-radius:calc(24*var(--u));box-shadow:0 calc(6*var(--u)) calc(18*var(--u)) rgba(37,41,64,.13)}
-.nr{font-weight:600;font-size:calc(76*var(--u));line-height:1;white-space:nowrap}
-.sub{color:var(--blau);font-weight:600;font-size:calc(28*var(--u));margin-top:calc(6*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:calc(330*var(--u))}
+.karte .kopf{display:flex;align-items:center;gap:calc(18*var(--u));height:calc(132*var(--u));flex:none}
+.karte .kopf .logo{width:calc(112*var(--u));height:calc(112*var(--u));font-size:calc(38*var(--u));border-radius:calc(24*var(--u));box-shadow:0 calc(6*var(--u)) calc(18*var(--u)) rgba(37,41,64,.13)}
+.karte .kopf .kopfmitte{min-width:0;flex:1}
+.nr{font-weight:600;font-size:calc(68*var(--u));line-height:1;white-space:nowrap}
+.typknopf{display:inline-flex;align-items:center;gap:calc(10*var(--u));max-width:100%;margin-top:calc(10*var(--u));padding:calc(7*var(--u)) calc(14*var(--u)) calc(7*var(--u)) calc(16*var(--u));border-radius:99px;background:var(--flaeche);color:var(--navy);font-weight:600;font-size:calc(25*var(--u));line-height:1.15;box-shadow:0 calc(4*var(--u)) calc(12*var(--u)) rgba(37,41,64,.12);cursor:pointer}
+.typknopf:active{transform:scale(.96)}
+.typknopf span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.typknopf .infoi{flex:none;width:calc(26*var(--u));height:calc(26*var(--u));border-radius:50%;background:var(--blau);color:var(--grund);font-style:normal;font-size:calc(18*var(--u));font-weight:700;display:grid;place-items:center}
 .haupt{flex:1;background:var(--flaeche);border-radius:calc(34*var(--u));margin:calc(18*var(--u)) 0 calc(16*var(--u));padding:calc(24*var(--u)) calc(30*var(--u));box-shadow:0 calc(8*var(--u)) calc(22*var(--u)) rgba(37,41,64,.1);display:flex;flex-direction:column;justify-content:space-between}
 .codes{display:flex;justify-content:space-between;font-weight:600;font-size:calc(118*var(--u));line-height:1.085}
 .codes.lang{font-size:calc(96*var(--u));line-height:1.33}
@@ -71,8 +75,8 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 .weg s{position:absolute;left:calc(-9*var(--u));top:calc(-9*var(--u));width:calc(70*var(--u));height:calc(70*var(--u));border-radius:50%;background:radial-gradient(rgba(62,69,168,.6) 45%,rgba(62,69,168,0) 70%);will-change:transform}
 .weg i u{position:absolute;inset:0;background:var(--balken);border-radius:9px;will-change:transform}
 .weg svg{position:absolute;left:0;top:0;width:calc(52*var(--u));height:calc(52*var(--u));border-radius:50%;background:var(--chip);fill:var(--chiptext);padding:calc(10*var(--u));will-change:transform}
-.lage{display:flex;align-items:center;gap:calc(16*var(--u));height:calc(56*var(--u));font-size:calc(25*var(--u));white-space:nowrap}
-.symbol{width:calc(46*var(--u));height:calc(38*var(--u));background:var(--blau);-webkit-mask:var(--s) center/contain no-repeat;mask:var(--s) center/contain no-repeat}
+.lage{display:flex;align-items:center;gap:calc(14*var(--u));height:calc(56*var(--u));font-size:calc(25*var(--u));white-space:nowrap}
+.symbol{flex:none;width:calc(48*var(--u));height:calc(36*var(--u));fill:var(--blau);overflow:visible}
 .hoer{margin-left:auto;background:var(--chip);color:var(--chiptext);border-radius:99px;font-size:calc(22*var(--u));padding:calc(14*var(--u)) calc(20*var(--u));box-shadow:0 0 calc(16*var(--u)) rgba(62,69,168,.5);display:flex;gap:calc(10*var(--u));align-items:center}
 .hoer em{display:flex;gap:calc(4*var(--u));align-items:center;height:calc(24*var(--u))}
 .hoer em i{width:calc(4*var(--u));height:100%;border-radius:4px;background:var(--chiptext);animation:ton .9s ease-in-out infinite alternate;will-change:transform}
@@ -113,12 +117,34 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 .zeile .logo{width:calc(62*var(--u));height:calc(62*var(--u));font-size:calc(22*var(--u))}
 .zeile small{display:block;font-weight:500;font-size:calc(24*var(--u));color:var(--grau);margin-top:calc(4*var(--u));max-width:calc(330*var(--u));overflow:hidden;text-overflow:ellipsis}
 .zeile .rechts{margin-left:auto;text-align:right}.zeile .rechts small{color:var(--blau);font-weight:600}
-.feld{width:100%;height:calc(84*var(--u));border-radius:calc(26*var(--u));background:var(--flaeche);padding:0 calc(26*var(--u));font-size:calc(28*var(--u));margin:calc(10*var(--u)) 0}
+.feld{flex:1;min-width:0;height:calc(80*var(--u));border-radius:calc(24*var(--u));background:var(--flaeche);padding:0 calc(22*var(--u));font-size:calc(26*var(--u))}
+.ortzeile{display:flex;gap:calc(10*var(--u));margin:calc(10*var(--u)) 0}
+.knopf{flex:none;height:calc(80*var(--u));padding:0 calc(22*var(--u));border-radius:calc(24*var(--u));background:var(--chip);color:var(--chiptext);font-weight:600;font-size:calc(24*var(--u));display:grid;place-items:center;white-space:nowrap}
+.knopf.neben{background:var(--flaeche);color:var(--navy)}
+.knopf:active{transform:scale(.95)}
 .ueb{padding:calc(20*var(--u)) calc(10*var(--u)) 0;color:var(--blau);font-size:calc(21*var(--u));text-transform:uppercase;letter-spacing:.075em}
 .wahl{display:flex;gap:calc(10*var(--u));margin:calc(10*var(--u)) 0}
 .wahl button{flex:1;height:calc(80*var(--u));border-radius:calc(26*var(--u));background:var(--flaeche);text-align:center;font-weight:600}
 .wahl .an{background:var(--chip);color:var(--chiptext)}
 .quelle{padding:calc(22*var(--u)) calc(10*var(--u));color:var(--grau);font-size:calc(20*var(--u));line-height:1.4}
+#fzModal{position:fixed;inset:0;z-index:18;background:rgba(12,15,26,.72);display:flex;align-items:center;justify-content:center;padding:calc(28*var(--u))}
+#fzModal[hidden]{display:none!important}
+.fzbox{width:min(100%,calc(1060*var(--u)));max-height:calc(740*var(--u));background:var(--insel);border-radius:calc(40*var(--u));padding:calc(28*var(--u));box-shadow:0 16px 48px rgba(0,0,0,.45);display:grid;grid-template-columns:calc(460*var(--u)) 1fr;gap:calc(26*var(--u));position:relative}
+.fzbild{position:relative;border-radius:calc(28*var(--u));overflow:hidden;background:var(--flaeche);min-height:calc(310*var(--u));display:flex;flex-direction:column;justify-content:center;align-items:center}
+.fzbild img{width:100%;height:100%;object-fit:cover;display:block}
+.fzbild .fzleer{color:var(--grau);font-size:calc(24*var(--u));padding:calc(24*var(--u));text-align:center}
+.fzbild .fzcredit{position:absolute;left:calc(12*var(--u));bottom:calc(12*var(--u));background:rgba(15,18,30,.72);color:#fff;font-size:calc(18*var(--u));padding:calc(5*var(--u)) calc(12*var(--u));border-radius:99px}
+.fzrechts{display:flex;flex-direction:column;gap:calc(16*var(--u));min-width:0}
+.fzkopf{display:flex;align-items:flex-start;justify-content:space-between;gap:calc(14*var(--u))}
+.fztitel{font-weight:600;font-size:calc(42*var(--u));line-height:1.1}
+.fzunter{color:var(--blau);font-weight:600;font-size:calc(24*var(--u));margin-top:calc(6*var(--u))}
+.fzzu{flex:none;width:calc(64*var(--u));height:calc(64*var(--u));border-radius:50%;background:var(--flaeche);color:var(--navy);font-size:calc(36*var(--u));display:grid;place-items:center;line-height:1}
+.fzzu:active{transform:scale(.92)}
+.fzgrid{display:grid;grid-template-columns:1fr 1fr;gap:calc(12*var(--u));flex:1}
+.fzgrid .wert{height:auto;min-height:calc(104*var(--u));padding:calc(16*var(--u)) calc(20*var(--u));font-size:calc(19*var(--u))}
+.fzgrid .wert b{font-size:calc(30*var(--u));line-height:1.15;overflow:hidden;text-overflow:ellipsis}
+.fzgrid .wert b.l{font-size:calc(23*var(--u))}
+.fzstatus{color:var(--grau);font-size:calc(20*var(--u))}
 </style></head>
 <body>
 <div id="welt"><div class="punkt ich" id="ich"><span class="welle"></span><i></i></div></div>
@@ -127,18 +153,18 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
   <div class="pille ruhig" id="aRuhig">Gerade ruhig</div>
   <div class="pille" id="aPille"><span class="logo"></span><b class="pnr"></b><span class="pweg"></span><i class="ptyp"></i></div>
   <div class="karte" id="aKarte">
-    <div class="kopf" data-s><div class="logo"></div><div><div class="nr"></div><div class="sub gesp"></div></div><div class="pfeil"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></div></div>
+    <div class="kopf" data-s><div class="logo"></div><div class="kopfmitte"><div class="nr"></div><button class="typknopf" id="typKnopf" type="button"><span class="sub"></span><i class="infoi">i</i></button></div><div class="pfeil"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></div></div>
     <div class="haupt" data-s>
       <div><div class="codes"><span></span><span></span></div><div class="orte gesp"><span></span><span></span></div></div>
       <div class="weg"><s></s><i><u></u></i><svg viewBox="-12 -12 24 24"><path transform="rotate(90)" d="M0-10.5C1-10.5 1.6-9 1.6-7V-2.4L10 2.6V4.8L1.6 2.4 1.2 7.2 4.2 9.4V10.8L0 9.8-4.2 10.8V9.4L-1.2 7.2-1.6 2.4-10 4.8V2.6L-1.6-2.4V-7C-1.6-9-1-10.5 0-10.5Z"/></svg></div>
-      <div class="lage gesp"><i class="symbol"></i><span></span><div class="hoer"><em><i></i><i></i><i></i></em>Zu hören</div></div>
+      <div class="lage gesp"><svg class="symbol" id="lageSym" viewBox="0 0 36 28" aria-hidden="true"></svg><span></span><div class="hoer"><em><i></i><i></i><i></i></em>Zu hören</div></div>
     </div>
     <div class="werte"><div class="wert" data-s>Höhe<b id="wH"></b></div><div class="wert" data-s>Entfernung<b id="wE"></b></div><div class="wert" data-s>Richtung<b id="wR"></b></div></div>
   </div>
   <div class="mehr" id="aMehr" data-fest></div>
   <div class="blatt" id="aListe"><div class="titel">Flüge</div><div class="rolle" id="zeilen"></div></div>
   <div class="blatt" id="aEinst"><div class="titel">Einstellungen</div><div class="rolle">
-    <div class="ueb">Standort</div><input class="feld" id="ort" placeholder="Adresse oder Ort suchen" autocomplete="off" enterkeyhint="search"><div id="treffer"></div>
+    <div class="ueb">Standort</div><div class="ortzeile"><input class="feld" id="ort" placeholder="Straße, Hausnr., Ort" autocomplete="off" enterkeyhint="search"><button class="knopf" id="ortSuchen" type="button">Suchen</button><button class="knopf neben" id="ortAuto" type="button">Orten</button></div><div id="treffer"></div>
     <div class="ueb">Darstellung</div><div class="wahl" id="modus"></div>
     <div class="ueb">Umkreis</div><div class="wahl" id="rad"></div>
     <div class="ueb">Stockwerk</div><div class="wahl" id="alt"></div>
@@ -153,6 +179,23 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
     <button data-r="liste" aria-label="Liste"><svg viewBox="0 0 24 24"><rect class="f" x="3" y="4.5" width="18" height="6" rx="2.4"/><rect class="f" x="3" y="13.5" width="18" height="6" rx="2.4"/></svg><span id="zahl"></span></button>
     <button data-r="einst" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><path d="M3.5 7.5h8M18.500 7.500h2M3.500 16.500h2M12.500 16.500h8"/><circle class="f" cx="15" cy="7.500" r="3"/><circle class="f" cx="9" cy="16.500" r="3"/></svg></button>
   </nav>
+</div>
+<div id="fzModal" hidden>
+  <div class="fzbox" id="fzBox">
+    <div class="fzbild">
+      <img id="fzFoto" referrerpolicy="no-referrer" hidden alt="Flugzeugfoto">
+      <div class="fzleer" id="fzLeer">Lade Flugzeugdaten …</div>
+      <div class="fzcredit" id="fzCredit" hidden></div>
+    </div>
+    <div class="fzrechts">
+      <div class="fzkopf">
+        <div><div class="fztitel" id="fzTitel"></div><div class="fzunter" id="fzUnter"></div></div>
+        <button class="fzzu" id="fzZu" type="button" aria-label="Schließen">×</button>
+      </div>
+      <div class="fzgrid" id="fzGrid"></div>
+      <div class="fzstatus" id="fzStatus"></div>
+    </div>
+  </div>
 </div>
 <div id="blende"></div>
 <script type="module" src="app.js"></script>

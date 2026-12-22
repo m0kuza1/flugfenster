@@ -16,19 +16,24 @@ Nur Python-Standardbibliothek. Start:  python3 server.py [--port 8765] [--lan]
 --lan macht die Seite im WLAN erreichbar (z. B. für den Echo Show).
 """
 import argparse
+import csv
+import io
 import json
 import os
 import re
+import sqlite3
 import threading
 import time
 import urllib.error
 import urllib.request
+import zipfile
+from datetime import date
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 ROOT = Path(__file__).resolve().parent
-UA = "flugfenster/0.1 (privates Hobbyprojekt)"
+UA = "flugfenster/0.2 (privates Hobbyprojekt)"
 DATEN = Path(os.environ.get("FLUGFENSTER_DATEN") or ROOT / "daten")
 VERSION = os.environ.get("FLUGFENSTER_VERSION", "entwicklung")
 # adsb.fi: 1 Abruf/s, privat und mit Quellenangabe. adsb.lol: 500 Abrufe am Tag, deshalb nur Ersatz.
@@ -36,11 +41,13 @@ AC_QUELLEN = ("https://opendata.adsb.fi/api/v3/lat/{lat:.4f}/lon/{lon:.4f}/dist/
               "https://api.adsb.lol/v2/lat/{lat:.4f}/lon/{lon:.4f}/dist/{dist}")
 LOGO_QUELLEN = ("https://raw.githubusercontent.com/Jxck-S/airline-logos/main/flightaware_logos/{}.png",
                 "https://raw.githubusercontent.com/Jxck-S/airline-logos/main/radarbox_logos/{}.png")
-EINST_FELDER = {"lat": (-85, 85), "lon": (-180, 180), "alt": (0, 5000), "rad": (5, 80)}
+OPENSKY_DB_URL = "https://s3.opensky-network.org/data-samples/metadata/aircraftDatabase.zip"
+EINST_FELDER = {"lat": (-85, 85), "lon": (-180, 180), "alt": (0, 5000), "rad": (3, 80)}
 PULS = {"zeit": 0, "version": None}
-AC_TTL = 4          # Sekunden: gleiche Umkreisabfrage nicht öfter weiterreichen
+AC_TTL = 1.5        # Sekunden: frische Live-Daten im 2-Sekunden-Takt, sicher im 1/s-Limit
 ROUTE_TTL = 6 * 3600
 MISS_TTL = 1800     # unbekannte Rufzeichen nicht ständig neu fragen
+FLUGZEUG_TTL = 6 * 3600
 
 _cache = {}
 _lock = threading.Lock()
@@ -74,7 +81,7 @@ def fetch_aircraft(lat, lon, dist):
             fehler = e
     if data is None:
         raise fehler
-    keep = ("hex", "flight", "r", "t", "alt_baro", "alt_geom", "gs", "track",
+    keep = ("hex", "flight", "r", "t", "desc", "ownOp", "year", "alt_baro", "alt_geom", "gs", "track",
             "baro_rate", "geom_rate", "lat", "lon", "seen_pos", "category", "squawk")
     out = []
     for a in data.get("ac") or []:
@@ -211,14 +218,240 @@ def suche_nominatim(q):
     return out
 
 
+_acdb_lock = threading.Lock()
+_acdb_busy = False
+
+
+def _acdb_path():
+    return DATEN / "flugzeuge.sqlite"
+
+
+def _build_acdb():
+    global _acdb_busy
+    try:
+        pfad = _acdb_path()
+        if pfad.is_file() and time.time() - pfad.stat().st_mtime < 90 * 86400:
+            return
+        pfad.parent.mkdir(parents=True, exist_ok=True)
+        tmp_zip = pfad.with_name("opensky.zip.tmp")
+        tmp_db = pfad.with_name("flugzeuge.sqlite.tmp")
+        req = urllib.request.Request(OPENSKY_DB_URL, headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=90) as r, tmp_zip.open("wb") as f:
+            while True:
+                chunk = r.read(1 << 18)
+                if not chunk:
+                    break
+                f.write(chunk)
+        if tmp_db.exists():
+            tmp_db.unlink()
+        con = sqlite3.connect(str(tmp_db))
+        con.execute("PRAGMA synchronous=OFF")
+        con.execute("PRAGMA journal_mode=OFF")
+        con.execute(
+            "CREATE TABLE ac (hex TEXT PRIMARY KEY, reg TEXT, hersteller TEXT, modell TEXT, "
+            "typ TEXT, seriennr TEXT, betreiber TEXT, besitzer TEXT, baujahr TEXT, "
+            "erstflug TEXT, triebwerke TEXT, kategorie TEXT)"
+        )
+        rows = []
+        with zipfile.ZipFile(tmp_zip) as zf:
+            csv_name = next((n for n in zf.namelist() if n.endswith(".csv")), None)
+            if csv_name:
+                with zf.open(csv_name) as raw:
+                    reader = csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8", errors="replace"))
+                    for row in reader:
+                        hx = (row.get("icao24") or "").strip().lower()
+                        if len(hx) != 6:
+                            continue
+                        built = (row.get("built") or "").strip()
+                        first = (row.get("firstflightdate") or "").strip()
+                        model = (row.get("model") or "").strip()
+                        mfr = (row.get("manufacturername") or "").strip()
+                        if not (built or first or model or mfr):
+                            continue
+                        rows.append((
+                            hx,
+                            (row.get("registration") or "").strip(),
+                            mfr,
+                            model,
+                            (row.get("typecode") or "").strip(),
+                            (row.get("serialnumber") or "").strip(),
+                            (row.get("operator") or "").strip(),
+                            (row.get("owner") or "").strip(),
+                            built,
+                            first,
+                            (row.get("engines") or "").strip(),
+                            (row.get("categoryDescription") or "").strip(),
+                        ))
+                        if len(rows) >= 5000:
+                            con.executemany("INSERT OR REPLACE INTO ac VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+                            rows.clear()
+        if rows:
+            con.executemany("INSERT OR REPLACE INTO ac VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+        con.commit()
+        con.close()
+        tmp_zip.unlink(missing_ok=True)
+        os.replace(tmp_db, pfad)
+    except Exception:
+        pass
+    finally:
+        with _acdb_lock:
+            _acdb_busy = False
+
+
+def ensure_acdb_bg():
+    global _acdb_busy
+    pfad = _acdb_path()
+    if pfad.is_file() and time.time() - pfad.stat().st_mtime < 90 * 86400:
+        return
+    with _acdb_lock:
+        if _acdb_busy:
+            return
+        _acdb_busy = True
+    threading.Thread(target=_build_acdb, daemon=True).start()
+
+
+def lookup_acdb(hx):
+    pfad = _acdb_path()
+    if not pfad.is_file():
+        ensure_acdb_bg()
+        return {}
+    try:
+        con = sqlite3.connect(f"file:{pfad}?mode=ro", uri=True, timeout=2)
+        cur = con.execute(
+            "SELECT reg, hersteller, modell, typ, seriennr, betreiber, besitzer, baujahr, erstflug, triebwerke, kategorie "
+            "FROM ac WHERE hex = ?",
+            (hx.lower(),),
+        )
+        row = cur.fetchone()
+        con.close()
+        if not row:
+            return {}
+        keys = ("reg", "hersteller", "modell", "typ", "seriennr", "betreiber", "besitzer", "baujahr", "erstflug", "triebwerke", "kategorie")
+        return {k: v for k, v in zip(keys, row) if v}
+    except Exception:
+        return {}
+
+
+def _alter_aus_datum(datum):
+    if not datum:
+        return None, None
+    m = re.match(r"^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?", str(datum).strip())
+    if not m:
+        return None, None
+    jahr = int(m.group(1))
+    heute = date.today()
+    if not (1930 <= jahr <= heute.year):
+        return None, None
+    monat = int(m.group(2)) if m.group(2) else 6
+    tag = int(m.group(3)) if m.group(3) else 15
+    try:
+        d = date(jahr, max(1, min(12, monat)), max(1, min(28, tag)))
+        jahre = round((heute - d).days / 365.25, 1)
+    except ValueError:
+        jahre = float(heute.year - jahr)
+    return jahr, max(0.0, jahre)
+
+
+def fetch_flugzeug(hx, reg=""):
+    hx = re.sub(r"[^0-9a-f]", "", hx.lower())[:6]
+    if len(hx) != 6:
+        raise ValueError("ungültiger ICAO-Code")
+    info = {"hex": hx.upper()}
+    db = lookup_acdb(hx)
+    info.update(db)
+
+    # Live-Metadaten (Hersteller, Modell, Betreiber, Land, Fallback-Foto) über adsbdb.com
+    try:
+        ad = get_json(f"https://api.adsbdb.com/v0/aircraft/{hx}", timeout=6)
+        ac = (ad.get("response") or {}).get("aircraft")
+        if isinstance(ac, dict):
+            if ac.get("manufacturer") and not info.get("hersteller"):
+                info["hersteller"] = ac["manufacturer"]
+            if ac.get("type"):
+                info["modell_detail"] = ac["type"]
+                if not info.get("modell"):
+                    info["modell"] = ac["type"]
+            if ac.get("icao_type") and not info.get("typ"):
+                info["typ"] = ac["icao_type"]
+            if ac.get("registration") and not info.get("reg"):
+                info["reg"] = ac["registration"]
+            if ac.get("registered_owner") and not info.get("betreiber"):
+                info["betreiber"] = ac["registered_owner"]
+            if ac.get("registered_owner_country_name"):
+                info["land"] = ac["registered_owner_country_name"]
+            if ac.get("url_photo"):
+                info["foto_fallback"] = ac["url_photo"]
+    except Exception:
+        pass
+
+    # Echtes Foto genau dieser Maschine über planespotters.net
+    try:
+        ps = get_json(f"https://api.planespotters.net/pub/photos/hex/{hx}", timeout=6)
+        fotos = ps.get("photos") or []
+        if not fotos and (reg or info.get("reg")):
+            r_clean = re.sub(r"[^A-Za-z0-9-]", "", reg or info.get("reg", ""))[:12]
+            if r_clean:
+                ps = get_json(f"https://api.planespotters.net/pub/photos/reg/{quote(r_clean)}", timeout=6)
+                fotos = ps.get("photos") or []
+        if fotos:
+            f0 = fotos[0]
+            thumb = (f0.get("thumbnail_large") or f0.get("thumbnail") or {}).get("src")
+            if thumb:
+                info["foto"] = thumb
+                info["fotograf"] = f0.get("photographer") or ""
+    except Exception:
+        pass
+
+    if not info.get("foto") and info.get("foto_fallback"):
+        info["foto"] = info["foto_fallback"]
+    info.pop("foto_fallback", None)
+
+    jahr, alter = _alter_aus_datum(info.get("baujahr") or info.get("erstflug"))
+    if jahr:
+        info["baujahr_zahl"] = jahr
+        info["alter_jahre"] = alter
+    info["db_bereit"] = _acdb_path().is_file()
+    return info, None
+
+
+def fetch_autoort():
+    quellen = (
+        ("https://ipapi.co/json/", lambda d: (d["latitude"], d["longitude"], d.get("city") or d.get("region") or "")),
+        ("https://ipwho.is/", lambda d: (d["latitude"], d["longitude"], d.get("city") or d.get("region") or "") if d.get("success", True) else (_ for _ in ()).throw(ValueError("ipwho"))),
+    )
+    last = None
+    for url, parse in quellen:
+        try:
+            d = get_json(url, timeout=6)
+            lat, lon, stadt = parse(d)
+            return {"lat": float(lat), "lon": float(lon), "ort": str(stadt or "Mein Standort")[:80], "genauigkeit": "stadt"}, None
+        except Exception as e:
+            last = e
+    raise last or RuntimeError("Ortung fehlgeschlagen")
+
+
 def suche_ort(q, ganz=False):
-    if ganz:                                                    # Enter: gründlich, Photon nur als Ersatz
+    out = []
+    if ganz:                                                    # Enter / Suchen-Knopf: gründlich (Nominatim + Photon-Ersatz)
         try:
             out = suche_nominatim(q)
         except Exception:
-            out = suche_photon(q)
+            out = []
+        if not out:
+            try:
+                out = suche_photon(q)
+            except Exception:
+                out = []
     else:
-        out = suche_photon(q)
+        try:
+            out = suche_photon(q)
+        except Exception:
+            out = []
+        if not out:
+            try:
+                out = suche_nominatim(q)
+            except Exception:
+                out = []
     einmal, namen = [], set()
     for o in out:
         if o["name"] not in namen:
@@ -329,6 +562,14 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/ort":
                 text, ganz = q.get("q", "").strip()[:100], q.get("ganz") == "1"
                 return self.send_json(200, cached(("ort", text, ganz), 3600, lambda: suche_ort(text, ganz)) if len(text) > 1 else [])
+            if u.path == "/api/autoort":
+                return self.send_json(200, cached(("autoort",), 300, fetch_autoort))
+            if u.path == "/api/flugzeug":
+                hx = re.sub(r"[^0-9a-f]", "", q.get("hex", "").lower())[:6]
+                reg = q.get("reg", "").strip()[:12]
+                if len(hx) != 6:
+                    return self.send_json(400, {"error": "ICAO-Code fehlt"})
+                return self.send_json(200, cached(("fz", hx), FLUGZEUG_TTL, lambda: fetch_flugzeug(hx, reg)))
             if u.path == "/api/logo":
                 icao = q.get("icao", "").upper()
                 bild = hole_logo(icao) if re.fullmatch(r"[A-Z]{3}", icao) else None
@@ -351,6 +592,7 @@ def main():
     p.add_argument("--lan", action="store_true", help="im WLAN erreichbar machen")
     a = p.parse_args()
     host = "0.0.0.0" if a.lan else "127.0.0.1"
+    threading.Timer(12.0, ensure_acdb_bg).start()
     srv = ThreadingHTTPServer((host, a.port), Handler)
     print(f"Flugfenster läuft auf http://{'<IP-dieses-Geräts>' if a.lan else '127.0.0.1'}:{a.port}", flush=True)
     srv.serve_forever()
