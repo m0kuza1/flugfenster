@@ -33,6 +33,9 @@ München-Stil wie auf dem Astrotoo, für Touch. Mit `?demo` laufen feste Testfl�
 - Dock unten: Flug, große Karte, Liste (mit Anzahl), Einstellungen. Nach 60 s ohne Berührung geht es aus Details, Liste und Einstellungen zurück zum Flug, die große Karte bleibt.
 - Glas: kein `backdrop-filter`, sondern eine einmal gerechnete unscharfe 320-px-Kopie der Karte, die hinter Dock und Insel mitwandert.
 - Standort: Einstellungen → Ort oder Adresse eintippen. Beim Tippen Vorschläge von Photon, mit Enter Suche über OpenStreetMap (Nominatim, höchstens 1 Abruf/s). Der Echo hat kein GPS.
+- Flug verfolgen (Reiter Liste): Flugnummer (LH 400), Rufzeichen (DLH9CJ) oder Kennzeichen (D-AIXE) eintippen, dann Weltkarte mit Strecke und Restzeit (`fern.js`). Der Flug bleibt über einen Neustart gespeichert (`flug` in den Einstellungen).
+- Viele Airlines funken in Europa nicht ihre Flugnummer (Stichprobe 23.12.2026: nur 35 bis 37 % reine Ziffern um Köln und Frankfurt). Dann sucht `suche_strecke()` Flugzeuge derselben Airline auf derselben Strecke, und man wählt aus. Das ist eine Vermutung, keine sichere Zuordnung.
+- Ohne Signal länger als 90 s (Ozean) wird die Position entlang der Strecke geschätzt und so beschriftet. Die geflogene Linie ist die kürzeste Strecke, nicht die echte Flugspur.
 - Hell/Dunkel/Auto in den Einstellungen, Auto nach Sonnenstand am Standort. Zum Testen `?modus=dunkel`.
 - `feder.js`: Federn werden vorberechnet und laufen auf der Grafikeinheit (nur transform/opacity). Keine Breiten, Höhen, Filter oder Canvas pro Bild animieren.
 - `karte.js`: Karte wird je Standort einmal in sechs Maßstäben gerechnet und als Bild gespeichert. Nach Änderung am Aussehen `STIL` hochzählen.

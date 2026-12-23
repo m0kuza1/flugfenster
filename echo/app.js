@@ -1,5 +1,6 @@
 import { Federn, Insel, AUF, ZU, jetzt, spieleBilder, blendeEin, blendeAus } from './feder.js';
 import { STUFEN, GLAS, kante, karten, unscharf } from './karte.js';
+import { Weltkarte, stand } from './fern.js';
 
 const $ = id => document.getElementById(id), rad = d => d * Math.PI / 180;
 const q = new URLSearchParams(location.search), DEMO = q.has('demo');
@@ -229,7 +230,7 @@ function maleFlieger(liste){
 
 // ---------- Inseln ----------
 let held = null, zustand = 'ruhig', reiter = 'flug', gewaehlt = 0, offenSeit = 0;
-const A = { ruhig: $('aRuhig'), pille: $('aPille'), karte: $('aKarte'), mehr: $('aMehr'), liste: $('aListe'), einst: $('aEinst') };
+const A = { ruhig: $('aRuhig'), pille: $('aPille'), karte: $('aKarte'), mehr: $('aMehr'), liste: $('aListe'), einst: $('aEinst'), fern: $('aFern') };
 const haupt = z => z === 'mehr' ? 'karte' : z, klein = z => z === 'pille' || z === 'ruhig';
 function formA(z){
   if (klein(z)) { const w = A[z].offsetWidth; return { x: (W - w) / 2, y: 28 * u, w, h: 84 * u, r: 42 * u }; }
@@ -257,21 +258,22 @@ function gehe(r){
 }
 tasten.addEventListener('click', e => { const b = e.target.closest('button'); if (b) gehe(b.dataset.r); });
 function stelleGroessen(){
-  for (const z of ['karte', 'liste', 'einst']) A[z].style.height = H - 44 * u + 'px';
+  for (const z of ['karte', 'liste', 'einst', 'fern']) A[z].style.height = H - 44 * u + 'px';
   A.mehr.style.cssText += `;left:${600 * u}px;width:${W - 640 * u}px;height:${H - 44 * u}px`;
   const d = dockOrt(); Object.assign(tasten.style, { left: d.x + 'px', top: d.y + 'px', width: d.w + 'px' }); legeGlas(dockGlas, d); zeigeReiter(true);
 }
 function gestaffelt(el, start, schritt, art){ el.querySelectorAll('[data-s]').forEach((e, i) => blendeEin(e, { warte: start + i * schritt, ...art })); }
 function zeigeA(z){
   if (zustand === z) return; inselA.fertig(); const alt = zustand, hA = haupt(alt), hZ = haupt(z); zustand = z;
-  if (z !== 'ruhig') { reiter = { pille: 'map', liste: 'liste', einst: 'einst' }[z] || 'flug'; zeigeReiter(); }
-  fuelle(); fuelleListe(); offenSeit = Date.now(); document.body.classList.toggle('mehrAuf', z === 'mehr');
+  if (z !== 'ruhig') { reiter = { pille: 'map', liste: 'liste', einst: 'einst', fern: 'liste' }[z] || 'flug'; zeigeReiter(); }
+  fuelle(); fuelleListe(); fuelleFern(); offenSeit = Date.now(); document.body.classList.toggle('mehrAuf', z === 'mehr'); document.body.classList.toggle('fernAn', z === 'fern');
   if (alt === 'mehr') blendeAus(A.mehr, 90);
   const rein = warte => {
     if (hZ === hA) return;
     if (klein(z)) return blendeEin(A[z], { warte: warte + 20, dy: 0, s: .9 });
     blendeEin(A[hZ], { warte, dy: 0, s: 1 });
     if (hZ === 'karte') { gestaffelt(A.karte, warte, 30); weg(true); }
+    if (hZ === 'fern') gestaffelt(A.fern, warte, 30);
     if (hZ === 'liste') [...$('zeilen').children].slice(0, 8).forEach((e, i) => blendeEin(e, { warte: warte + i * 26, dy: 30 }));
   };
   if (hZ !== hA) blendeAus(A[hA], 115);
@@ -328,7 +330,7 @@ const sichtbar = () => [...flieger.values()].map(p => ({ p, l: lage(p) })).filte
 function waehle(hex, vonHand, seite = 0){
   if (vonHand) { gewaehlt = Date.now(); frei = 0; }
   if (held === hex && hex) { if (vonHand) folge(true); return; }
-  inselA.fertig(); held = hex; wegP = null; const p = flieger.get(hex), panel = zustand === 'liste' || zustand === 'einst';
+  inselA.fertig(); held = hex; wegP = null; const p = flieger.get(hex), panel = ['liste', 'einst', 'fern'].includes(zustand);
   if (!p) { held = null; if (!panel) zeigeA('ruhig'); return; }
   maleFlieger(sichtbar());
   if (panel) return folge(true);
@@ -356,10 +358,10 @@ function entscheide(){
   return liste;
 }
 function takt(){
-  const liste = entscheide(); fuelle(); if (['karte', 'mehr'].includes(zustand)) weg(false); fuelleListe(); maleFlieger(liste); stimmung();
+  const liste = entscheide(); fuelle(); if (['karte', 'mehr'].includes(zustand)) weg(false); fuelleListe(); fuelleFern(); maleFlieger(liste); stimmung();
   for (const p of flieger.values()) if (p.neu) { p.neu = false; zeigeWelt(); break; }
   // Nach einer Minute ohne Berührung zurück zum Flug. Die große Karte bleibt, wenn man sie gewählt hat.
-  if (Date.now() - offenSeit > 60000 && ['mehr', 'liste', 'einst'].includes(zustand) && document.activeElement !== $('ort') && $('fzModal').hidden) gehe('flug');
+  if (Date.now() - offenSeit > 60000 && ['mehr', 'liste', 'einst'].includes(zustand) && document.activeElement !== $('ort') && document.activeElement !== $('nummer') && !fernSucht && $('fzModal').hidden) gehe('flug');
 }
 
 // ---------- Flugzeug-Detailansicht (Foto, Alter, Hersteller, Betreiber) ----------
@@ -415,6 +417,69 @@ $('typKnopf').addEventListener('click', e => { e.stopPropagation(); zeigeFlugzeu
 $('fzZu').addEventListener('click', schliesseFlugzeug);
 $('fzModal').addEventListener('click', e => { if (e.target === $('fzModal')) schliesseFlugzeug(); });
 
+// ---------- Einen Flug weltweit verfolgen ----------
+let fern = null, fernSucht = 0, fernZeit = 0, gemerkt = 0;
+const welt2 = new Weltkarte($('fern'), t => FORM[form(t || '')]), FERN_HOLEN = 12000;
+const punktAus = a => { const alt = typeof a.alt_geom === 'number' ? a.alt_geom : typeof a.alt_baro === 'number' ? a.alt_baro : 0;
+  return { lat: a.lat, lon: a.lon, h: alt * FT, gs: (a.gs || 0) * KN, vs: (a.geom_rate || a.baro_rate || 0) * FT / 60, kurs: a.track || 0, boden: a.alt_baro === 'ground', zeit: Date.now() - (a.seen_pos || 0) * 1000 }; };
+const fernNr = f => f.nr.replace(/^([A-Z]{2}|[A-Z]\d|\d[A-Z])(\d+[A-Z]*)$/, '$1 $2');
+const fernText = s => ({ gelandet: 'Gelandet', boden: 'Noch am Boden', verloren: `Kein Signal seit ${dauer(s.seit)}`, geschaetzt: 'Position geschätzt' })[s.art] || (s.r ? status(s, s, s) : status(s, s, null));
+const uhr = min => new Date(Date.now() + min * 60000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+function merkeFern(){ gemerkt = Date.now(); if (!DEMO) fetch('/api/einstellungen', { ...POST, body: JSON.stringify({ flug: fern }) }).catch(() => {}); }
+function verfolge(a, nr, route){
+  fern = { hex: a.hex, nr, cs: (a.flight || '').trim(), reg: a.r || '', typ: a.t || '', desc: a.desc || '', route: route && route.found ? route : null, letzte: punktAus(a) };
+  merkeFern(); $('fernTreffer').textContent = ''; $('nummer').value = ''; $('nummer').blur(); zeigeA('fern'); fernZeit = setTimeout(holeFern, FERN_HOLEN);
+}
+function fernEnde(){ clearTimeout(fernZeit); fern = null; merkeFern(); welt2.leeren(); gehe('liste'); }
+async function holeFern(){
+  clearTimeout(fernZeit); const f = fern; if (!f) return; const vorher = stand(f);
+  try {
+    const r = await fetch('/api/flug?hex=' + encodeURIComponent(f.hex)), a = r.ok && (await r.json()).ac[0];
+    // Funkt die Maschine ein anderes Rufzeichen, ist sie schon auf dem nächsten Flug
+    if (a && f === fern && (a.flight || '').trim() === f.cs) { const p = punktAus(a); if (p.zeit > f.letzte.zeit) f.letzte = p; }
+  } catch (e) { /* kein Netz: stand() schätzt weiter */ }
+  if (f !== fern) return;
+  if (Date.now() - gemerkt > 600000 || stand(f).art !== vorher.art) merkeFern();      // damit ein Neustart nicht bei null anfängt
+  fuelleFern(); fernZeit = setTimeout(holeFern, stand(f).art === 'gelandet' ? 120000 : FERN_HOLEN);
+}
+function fuelleFern(){
+  const z = $('fernZeile'); z.hidden = !fern; if (!fern) return;
+  const s = stand(fern), K = A.fern, r = s.r, p = { cs: fern.cs, typ: fern.typ, desc: fern.desc, reg: fern.reg, hex: fern.hex }, nr = fernNr(fern), st = fernText(s);
+  if (zustand === 'liste') {
+    logo(z.firstElementChild, p); setze(z.children[1].firstChild, nr); setze(z.children[1].lastChild, r ? `${stadt(r.origin)} → ${stadt(r.destination)}` : 'Route unbekannt');
+    setze(z.lastChild.firstChild, s.rest != null ? km(s.rest) : ''); setze(z.lastChild.lastChild, s.art === 'gelandet' ? 'Gelandet' : s.min != null ? dauer(s.min) : 'Verfolgt');
+  }
+  if (zustand !== 'fern') return;
+  logo(K.querySelector('.logo'), p); setze(K.querySelector('.nr'), nr); setze(K.querySelector('.fsub'), [typName(p), fern.reg].filter(Boolean).join(' · '));
+  const c = K.querySelector('.codes'), o = K.querySelector('.orte'), a = r ? [code(r.origin), code(r.destination)] : [typName(p) || 'Unbekannt', ''];
+  c.className = 'codes' + (!r ? ' ohne' : a.join('').length > 6 ? ' lang' : '');
+  [0, 1].forEach(i => { setze(c.children[i], a[i]); setze(o.children[i], r ? stadt(i ? r.destination : r.origin) : i ? '' : 'Route unbekannt'); });
+  const box = K.querySelector('.weg'), b = box.offsetWidth, k = 52 * u; box.style.visibility = r ? '' : 'hidden';
+  box.querySelector('svg').style.transform = `translateX(${((b - k) * s.anteil).toFixed(1)}px)`; box.querySelector('u').style.transform = `translateX(${(((b - k) * s.anteil + k / 2) / b * 100 - 100).toFixed(2)}%)`;
+  const sym = K.querySelector('.symbol'), art = s.art === 'gelandet' || (s.art === 'live' && s.vs < -2.5) ? 'landung' : s.art === 'live' && s.vs > 2.5 ? 'start' : 'reise'; if (sym._s !== art) { sym._s = art; sym.innerHTML = LAGE_SVG[art]; }
+  setze(K.querySelector('.lage span'), st);
+  const w = K.querySelectorAll('.wert b'), da = s.art === 'gelandet';
+  wert(w[0], da || s.art === 'boden' ? 'Boden' : z0.format(Math.round(s.h / 10) * 10) + ' m', 7); wert(w[1], da ? '0 km' : s.rest != null ? km(s.rest) : '–', 7); wert(w[2], s.min != null ? uhr(s.min) : '–', 8); w[2].nextElementSibling.hidden = s.min == null;
+  welt2.zeige(fern, s, { W, H, u, dunkel, links: 720 * u, oben: 90 * u, rechts: 90 * u, unten: 200 * u });
+}
+const fernHinweis = t => { const d = document.createElement('div'); d.className = 'hinweis'; d.textContent = t; $('fernTreffer').replaceChildren(d); };
+function sucheFlug(){
+  const t = $('nummer').value.trim(), nr = ++fernSucht; offenSeit = Date.now(); if (t.length < 3) { fernSucht = 0; return fernHinweis('Bitte eine Flugnummer eingeben, z. B. LH 400'); }
+  $('nummer').blur(); fernHinweis('Suche weltweit …'); const lang = setTimeout(() => nr === fernSucht && fernHinweis('Suche noch, dauert ein paar Sekunden …'), 2500);
+  fetch('/api/suche?q=' + encodeURIComponent(t)).then(async r => { if (r.status === 400) return fernHinweis('Das ist keine Flugnummer. Beispiel: LH 400'); if (!r.ok) throw 0;
+    const j = await r.json(); if (nr !== fernSucht) return; const weg = j.route ? `${stadt(j.route.origin)} → ${stadt(j.route.destination)}` : '';
+    if (j.sicher && j.ac.length) { const r = j.route || await routeVon(j.ac[0]); return verfolge(j.ac[0], r && r.iata || j.nr, r); }
+    if (!j.ac.length) return fernHinweis(`${fernNr(j)}${weg ? ` (${weg})` : ''} ist gerade nicht in der Luft zu finden. Wenn du das Kennzeichen kennst, geht das auch, z. B. D-AIXE.`);
+    fernHinweis(`${fernNr(j)} funkt gerade nicht unter dieser Nummer. Auf ${weg} ${j.ac.length === 1 ? 'fliegt gerade der hier. Ist er das?' : 'fliegen gerade diese. Welcher ist es?'}`);
+    j.ac.forEach((a, i) => { const b = document.createElement('button'), s = stand({ route: j.route, letzte: punktAus(a) }); b.className = 'zeile'; b.innerHTML = '<div class="logo"></div><div><span></span><small></small></div><div class="rechts"><span></span><small></small></div>';
+      const p = { cs: a.flight.trim(), typ: a.t || '', desc: a.desc || '', reg: a.r || '', hex: a.hex }; logo(b.firstChild, p); b.children[1].firstChild.textContent = p.cs; b.children[1].lastChild.textContent = typName(p); b.lastChild.firstChild.textContent = s.min != null ? uhr(s.min) : ''; b.lastChild.lastChild.textContent = s.min != null ? 'Ankunft' : '';
+      b.onclick = () => verfolge(a, j.nr, j.route); $('fernTreffer').append(b); blendeEin(b, { warte: i * 30 }); });
+  }).catch(() => nr === fernSucht && fernHinweis('Flugdaten gerade nicht erreichbar, gleich nochmal versuchen')).finally(() => { clearTimeout(lang); if (nr === fernSucht) { fernSucht = 0; offenSeit = Date.now(); } });
+}
+const routeVon = a => fetch('/api/route?cs=' + encodeURIComponent((a.flight || '').trim())).then(r => r.ok ? r.json() : null).catch(() => null);
+$('nummerLos').onclick = sucheFlug; $('nummer').onkeydown = e => { offenSeit = Date.now(); if (e.key === 'Enter') { e.preventDefault(); sucheFlug(); } };
+$('fernZeile').onclick = () => zeigeA('fern'); $('fernZu').onclick = fernEnde;
+
 // ---------- Finger ----------
 const finger = new Map(); let geste = null;
 function tippen(el, los){                                 // Wischen und Tippen auf einer Insel
@@ -424,7 +489,7 @@ function tippen(el, los){                                 // Wischen und Tippen 
   el.addEventListener('pointercancel', () => { s = null; });
 }
 tippen($('a'), art => {
-  if (zustand === 'liste' || zustand === 'einst') return;
+  if (['liste', 'einst', 'fern'].includes(zustand)) return;
   if (art === 'links' || art === 'rechts') { const l = sichtbar(), i = l.findIndex(x => x.p.hex === held), n = l.length; if (n > 1) waehle(l[(i + (art === 'links' ? 1 : n - 1)) % n].p.hex, true, art === 'links' ? 1 : -1); }
   else if (zustand === 'ruhig') return;
   else if (art === 'hoch') zeigeA(zustand === 'mehr' ? 'karte' : 'pille');
@@ -513,7 +578,7 @@ async function hole(){
 }
 let groesse = 0;
 addEventListener('resize', () => { clearTimeout(groesse); groesse = setTimeout(() => {
-  if (document.activeElement === $('ort') && innerWidth === W) return;                  // nur die Tastatur ging auf
+  if ([$('ort'), $('nummer')].includes(document.activeElement) && innerWidth === W) return;                  // nur die Tastatur ging auf
   const n = kante(innerWidth); messen(); stelleGroessen(); inselA.springe(formA(zustand)); if (n !== N) { N = n; ladeKarten(); } folge(true);
 }, 150); });
 
@@ -528,6 +593,7 @@ addEventListener('resize', () => { clearTimeout(groesse); groesse = setTimeout((
   stimmung(true); kam.setze(ausschnitt()); stelleGroessen(); fuelleListe();
   inselA.nach(formA('ruhig'), AUF); blendeEin(A.ruhig, { warte: 150, dy: 0 });
   ladeKarten(); hole(); setInterval(takt, 1000); zeigeWelt();
+  if (S.flug) { fern = S.flug; holeFern(); }                  // nach einem Neustart weiter verfolgen
   // Lebenszeichen: Daran erkennt der Wächter, dass eine neue Version wirklich läuft
   const abgleich = async () => {                         // aus der Ferne geänderte Werte übernehmen
     if (DEMO || q.get('lat')) return; const j = await (await fetch('/api/einstellungen')).json(), neu = {};

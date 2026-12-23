@@ -6,6 +6,8 @@ keinen direkten Browser-Abruf (CORS) erlaubt:
 
   /api/ac?lat=..&lon=..&dist=..   Flugzeuge im Umkreis (adsb.fi, Ersatz adsb.lol, dist in Seemeilen)
   /api/route?cs=THA318            Start- und Zielflughafen (adsbdb.com)
+  /api/suche?q=LH400              Flug weltweit finden (Flugnummer, Rufzeichen oder Kennzeichen)
+  /api/flug?hex=3c6705            Position eines verfolgten Flugzeugs, egal wo
 
 Für die Echo-Ansicht (/echo/) dazu: Airline-Logos, Ortssuche, Einstellungen,
 gespeicherte Kartenbilder sowie Lebenszeichen und Fehler für den Wächter.
@@ -19,6 +21,7 @@ import argparse
 import csv
 import io
 import json
+import math
 import os
 import re
 import sqlite3
@@ -27,6 +30,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -65,10 +69,25 @@ def cached(key, ttl, fetch):
     return value
 
 
+_fi_lock = threading.Lock()
+_fi_zuletzt = [0.0]
+
+
 def get_json(url, timeout=10):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+    fi = "opendata.adsb.fi" in url
+    for versuch in range(3 if fi else 1):
+        if fi:                              # erlaubt ist 1 Abruf/s, Umkreis und verfolgter Flug teilen sich das
+            with _fi_lock:
+                time.sleep(max(0, _fi_zuletzt[0] + 1.15 - time.monotonic()))
+                _fi_zuletzt[0] = time.monotonic()
+        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            # Zu schnell gefragt: kurz warten statt gleich die Ersatzquelle zu verbrauchen (500 Abrufe am Tag)
+            if not (fi and e.code == 429 and versuch < 2):
+                raise
 
 
 def fetch_aircraft(lat, lon, dist):
@@ -81,6 +100,10 @@ def fetch_aircraft(lat, lon, dist):
             fehler = e
     if data is None:
         raise fehler
+    return {"now": data.get("now"), "ac": schlank(data)}, None
+
+
+def schlank(data):
     keep = ("hex", "flight", "r", "t", "desc", "ownOp", "year", "alt_baro", "alt_geom", "gs", "track",
             "baro_rate", "geom_rate", "lat", "lon", "seen_pos", "category", "squawk")
     out = []
@@ -88,7 +111,7 @@ def fetch_aircraft(lat, lon, dist):
         if a.get("lat") is None or a.get("lon") is None:
             continue
         out.append({k: a.get(k) for k in keep if a.get(k) is not None})
-    return {"now": data.get("now"), "ac": out}, None
+    return out
 
 
 def fetch_route(cs):
@@ -111,10 +134,126 @@ def fetch_route(cs):
 
     al = fr.get("airline") or {}
     return {"cs": cs, "found": True,
-            "iata": fr.get("callsign_iata"),
+            "iata": fr.get("callsign_iata"), "icao": fr.get("callsign_icao"),
             "airline": al.get("name"),
             "origin": apt(fr.get("origin")),
             "destination": apt(fr.get("destination"))}, None
+
+
+# ---------- Einen Flug weltweit verfolgen ----------
+def weltweit(art, wert):
+    """art: callsign, reg oder hex. Findet adsb.fi nichts, kennt adsb.lol den Flug manchmal trotzdem."""
+    fi = {"reg": "registration"}.get(art, art)
+    geantwortet = False
+    for url in (f"https://opendata.adsb.fi/api/v2/{fi}/{quote(wert)}", f"https://api.adsb.lol/v2/{art}/{quote(wert)}"):
+        try:
+            ac = schlank(get_json(url, timeout=7))
+        except Exception:
+            continue
+        geantwortet = True
+        if ac:
+            return ac
+    if not geantwortet:
+        raise RuntimeError("Flugdaten nicht erreichbar")
+    return []
+
+
+def km(la1, lo1, la2, lo2):
+    p1, p2 = math.radians(la1), math.radians(la2)
+    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lo2 - lo1) / 2) ** 2
+    return 12742 * math.asin(min(1, math.sqrt(a)))
+
+
+def zwischenpunkt(o, z, f):
+    """Punkt auf der kürzesten Strecke, f von 0 (Start) bis 1 (Ziel)."""
+    la1, lo1, la2, lo2 = (math.radians(v) for v in (o["lat"], o["lon"], z["lat"], z["lon"]))
+    d = km(o["lat"], o["lon"], z["lat"], z["lon"]) / 6371
+    if d < 1e-6:
+        return o["lat"], o["lon"]
+    a, b = math.sin((1 - f) * d) / math.sin(d), math.sin(f * d) / math.sin(d)
+    x = a * math.cos(la1) * math.cos(lo1) + b * math.cos(la2) * math.cos(lo2)
+    y = a * math.cos(la1) * math.sin(lo1) + b * math.cos(la2) * math.sin(lo2)
+    return math.degrees(math.atan2(a * math.sin(la1) + b * math.sin(la2), math.hypot(x, y))), math.degrees(math.atan2(y, x))
+
+
+def passt(r, a):
+    """Liegt das Flugzeug ungefähr auf dieser Strecke? Die Datenbank liegt manchmal daneben."""
+    o, z = r["origin"], r["destination"]
+    if None in (o["lat"], o["lon"], z["lat"], z["lon"]):
+        return False
+    ganz = km(o["lat"], o["lon"], z["lat"], z["lon"])
+    return km(o["lat"], o["lon"], a["lat"], a["lon"]) + km(a["lat"], a["lon"], z["lat"], z["lon"]) < 250 + ganz * 1.15
+
+
+def route_zu(cs):
+    return cached(("rt", cs), ROUTE_TTL, lambda: fetch_route(cs))
+
+
+def suche_strecke(kuerzel, route):
+    """Viele Airlines funken in Europa nicht die Flugnummer, sondern Kürzel wie DLH9CJ. Dann suchen wir alle
+    Flugzeuge der Airline, die gerade auf derselben Strecke unterwegs sind."""
+    o, z = route["origin"], route["destination"]
+    if None in (o["lat"], o["lon"], z["lat"], z["lon"]):
+        return []
+    n = max(1, math.ceil(km(o["lat"], o["lon"], z["lat"], z["lon"]) / 750))
+    funde = {}
+    for i in range(n):
+        la, lo = zwischenpunkt(o, z, (i + .5) / n)
+        try:
+            ac = cached(("ac", round(la, 3), round(lo, 3), 250), 20, lambda: fetch_aircraft(la, lo, 250))["ac"]
+        except Exception:
+            continue
+        for a in ac:
+            cs = (a.get("flight") or "").strip()
+            # nur Ziffern hieße: ein anderer Flug, der seine Nummer offen funkt
+            if cs[:3] in kuerzel and not cs[3:].isdigit() and a.get("alt_baro") != "ground" and passt(route, a):
+                funde[a["hex"]] = a
+
+    def gleiche_strecke(a):
+        try:
+            r = route_zu(a["flight"].strip())
+        except Exception:
+            return False
+        return r["found"] and (r["origin"]["icao"], r["destination"]["icao"]) == (o["icao"], z["icao"])
+    liste = list(funde.values())
+    with ThreadPoolExecutor(4) as ex:
+        return [a for a, ja in zip(liste, ex.map(gleiche_strecke, liste)) if ja]
+
+
+def suche_flug(text):
+    roh = text.upper().strip()
+    q = re.sub(r"[^A-Z0-9]", "", roh)
+    nummer = re.fullmatch(r"([A-Z]{2}|[A-Z][0-9]|[0-9][A-Z])0*([1-9][0-9]{0,3})", q)
+    if ("-" in roh and not nummer) or re.fullmatch(r"N[1-9][0-9]{0,4}[A-Z]{0,2}", q) and not nummer:
+        reg = re.sub(r"[^A-Z0-9-]", "", roh)
+        return {"nr": reg, "route": None, "sicher": True, "ac": weltweit("reg", reg)[:1]}, None
+    if re.fullmatch(r"[A-Z]{3}[0-9][A-Z0-9]{0,4}", q):
+        r = route_zu(q)
+        return {"nr": r.get("iata") or q, "route": r if r["found"] else None, "sicher": True, "ac": weltweit("callsign", q)[:1]}, None
+    if not nummer:
+        raise ValueError("keine Flugnummer")
+    nr = nummer[1] + nummer[2]
+    r = route_zu(nr)
+    try:
+        firmen = [a["icao"] for a in get_json(f"https://api.adsbdb.com/v0/airline/{nummer[1]}")["response"] if a.get("icao")]
+    except Exception:
+        firmen = []
+    versuche = [r["icao"]] if r.get("icao") else [f + nummer[2] for f in firmen[:3]]
+    for cs in versuche:
+        ac = weltweit("callsign", cs)
+        if ac:
+            return {"nr": nr, "route": r if r["found"] else None, "sicher": True, "ac": ac[:1]}, None
+    ac = suche_strecke({r["icao"][:3], *firmen}, r) if r.get("icao") else []
+    return {"nr": nr, "route": r if r["found"] else None, "sicher": False, "ac": ac[:6]}, None
+
+
+def sauberer_flug(f):
+    """Der verfolgte Flug übersteht einen Neustart. Nur bekannte Felder, begrenzte Länge."""
+    if f is None:
+        return None
+    if not isinstance(f, dict) or not re.fullmatch(r"[0-9a-f~]{6,7}", str(f.get("hex"))) or len(json.dumps(f)) > 4000:
+        raise ValueError("Flug ungültig")
+    return {k: f[k] for k in ("hex", "nr", "cs", "reg", "typ", "desc", "route", "letzte") if k in f}
 
 
 def schreibe(pfad, inhalt):
@@ -144,6 +283,8 @@ def speichere_einstellungen(neu):
         e["modus"] = neu["modus"]
     if "ort" in neu:
         e["ort"] = str(neu["ort"])[:80]
+    if "flug" in neu:
+        e["flug"] = sauberer_flug(neu["flug"])
     schreibe(DATEN / "einstellungen.json", json.dumps(e, ensure_ascii=False).encode("utf-8"))
     return e
 
@@ -555,6 +696,14 @@ class Handler(SimpleHTTPRequestHandler):
                 if len(cs) < 3:
                     return self.send_json(400, {"error": "Rufzeichen fehlt"})
                 return self.send_json(200, cached(("rt", cs), ROUTE_TTL, lambda: fetch_route(cs)))
+            if u.path == "/api/suche":
+                text = q.get("q", "").strip()[:20]
+                return self.send_json(200, cached(("suche", text.upper()), 15, lambda: suche_flug(text)))
+            if u.path == "/api/flug":
+                hx = q.get("hex", "").lower()
+                if not re.fullmatch(r"[0-9a-f~]{6,7}", hx):
+                    return self.send_json(400, {"error": "ICAO-Code fehlt"})
+                return self.send_json(200, cached(("flug", hx), 8, lambda: ({"ac": weltweit("hex", hx)[:1]}, None)))
             if u.path == "/api/status":
                 return self.send_json(200, {"version": VERSION, "puls": PULS})
             if u.path == "/api/einstellungen":

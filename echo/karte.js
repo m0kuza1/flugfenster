@@ -6,7 +6,7 @@ const HELL = { hof: '#FFFFFF', iata: '#3E45A8', land: '#F3F3FA', stadt: '#EAEAF5
   str: '#FFFFFF', gross: '#FFFFFF', rand: '#D6D7E8', auto: '#C6C8E6', text: '#5B5E78', grenze: '#B9BBD8' };
 const DUNKEL = { hof: '#171A28', iata: '#B4B9FA', land: '#171A28', stadt: '#1D2133', gruen: '#1A2629', wasser: '#2A3668', flugh: '#2B2F52', bahn: '#9299F0', str: '#2B3047', gross: '#363C58', rand: '#1B1F30', auto: '#4A5180', text: '#A9ADCB', grenze: '#4A4F74' };
 
-function stil(f, dunkel){
+export function stil(f, dunkel){
   const F = dunkel ? DUNKEL : HELL;
   const kl = l => ['in', ['get', 'class'], ['literal', l]];
   const b = (a, c) => ['interpolate', ['exponential', 1.5], ['zoom'], 9, a * f, 14, c * f];
@@ -36,6 +36,9 @@ function stil(f, dunkel){
 export const kante = breitePx => Math.max(1280, Math.min(2560, Math.round(breitePx * 2 / 128) * 128));
 export const schluessel = (lat, lon, N, R, dunkel) => `${lat.toFixed(4)}x${lon.toFixed(4)}_${N}_${R}_s${STIL}${dunkel ? 'd' : ''}`.replace(/-/g, 'm');
 
+export async function ladeMapLibre(){
+  if (!window.maplibregl) await new Promise((ok, nein) => { const s = document.createElement('script'); s.src = 'lib/maplibre-gl.js'; s.onload = ok; s.onerror = nein; document.head.append(s); });
+}
 function lade(src){ return new Promise((ok, nein) => { const b = new Image(); b.onload = () => ok(b); b.onerror = nein; b.src = src; }); }
 
 // Ruft fertig(R, bild) für jede Stufe, sobald sie da ist. Vorhandene zuerst, fehlende werden gerechnet.
@@ -45,7 +48,7 @@ export async function karten(lat, lon, N, dunkel, reihenfolge, fertig, aktuell){
     try { const b = await lade('/api/karte/' + schluessel(lat, lon, N, R, dunkel)); if (!aktuell()) return; fertig(R, b); } catch (e) { fehlen.push(R); }
   }
   if (!fehlen.length || !aktuell()) return;
-  if (!window.maplibregl) await new Promise((ok, nein) => { const s = document.createElement('script'); s.src = 'lib/maplibre-gl.js'; s.onload = ok; s.onerror = nein; document.head.append(s); });
+  await ladeMapLibre();
   const ml = window.maplibregl, el = document.createElement('div');
   el.style.cssText = `position:fixed;left:-9999px;top:0;width:${N}px;height:${N}px`; document.body.append(el);
   let karte;

@@ -145,9 +145,23 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 .fzgrid .wert b{font-size:calc(30*var(--u));line-height:1.15;overflow:hidden;text-overflow:ellipsis}
 .fzgrid .wert b.l{font-size:calc(23*var(--u))}
 .fzstatus{color:var(--grau);font-size:calc(20*var(--u))}
+#fern{position:fixed;inset:0;z-index:3;background:var(--grund);opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s .4s;overflow:hidden}
+.fernAn #fern{opacity:1;visibility:visible;transition:opacity .4s}
+#fern img,#fern svg{position:absolute;left:0;top:0;width:100%;height:100%}#fern img{transition:opacity .3s}
+#fern path{fill:none;stroke-linecap:round;stroke-linejoin:round}.fhin{stroke:var(--balken)}.frest{stroke:var(--blau);opacity:.75}
+.fpunkt{fill:var(--flaeche);stroke:var(--balken);stroke-width:calc(5*var(--u))}.fschild{fill:var(--chip)}#fern text{fill:var(--chiptext);font-weight:600;text-anchor:middle}
+#fern .fflieger path{fill:var(--navy);stroke:var(--grund);stroke-width:1.1;paint-order:stroke}#fern .fflieger.matt path{fill:var(--grau)}
+.fernAn .glas img{opacity:0!important}
+.fsub{margin-top:calc(14*var(--u));color:var(--grau);font-size:calc(25*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.karte .kopf .fzzu{align-self:flex-start;text-align:center;font-size:calc(54*var(--u))}
+#aFern .werte{grid-template-columns:repeat(3,minmax(0,1fr))}#aFern .fsub{font-size:calc(24*var(--u))}
+.wert small{font-weight:500;font-size:calc(19*var(--u));text-transform:none;letter-spacing:0;color:var(--grau);margin-top:calc(-6*var(--u))}
+#nummer{text-transform:uppercase}#nummer::placeholder{text-transform:none}
+#fernZeile{box-shadow:inset 0 0 0 calc(4*var(--u)) var(--balken)}
 </style></head>
 <body>
 <div id="welt"><div class="punkt ich" id="ich"><span class="welle"></span><i></i></div></div>
+<div id="fern"></div>
 <div id="linie"></div>
 <div class="insel" id="a"><div class="huelle">
   <div class="pille ruhig" id="aRuhig">Gerade ruhig</div>
@@ -161,8 +175,20 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
     </div>
     <div class="werte"><div class="wert" data-s>Höhe<b id="wH"></b></div><div class="wert" data-s>Entfernung<b id="wE"></b></div><div class="wert" data-s>Richtung<b id="wR"></b></div></div>
   </div>
+  <div class="karte" id="aFern">
+    <div class="kopf" data-s><div class="logo"></div><div class="kopfmitte"><div class="nr"></div><div class="fsub"></div></div><button class="fzzu" id="fernZu" type="button" aria-label="Nicht mehr verfolgen">×</button></div>
+    <div class="haupt" data-s>
+      <div><div class="codes"><span></span><span></span></div><div class="orte gesp"><span></span><span></span></div></div>
+      <div class="weg"><i><u></u></i><svg viewBox="-12 -12 24 24"><path transform="rotate(90)" d="M0-10.5C1-10.5 1.6-9 1.6-7V-2.4L10 2.6V4.8L1.6 2.4 1.2 7.2 4.2 9.4V10.8L0 9.8-4.2 10.8V9.4L-1.2 7.2-1.6 2.4-10 4.8V2.6L-1.6-2.4V-7C-1.6-9-1-10.5 0-10.5Z"/></svg></div>
+      <div class="lage gesp"><svg class="symbol" viewBox="0 0 36 28" aria-hidden="true"></svg><span></span></div>
+    </div>
+    <div class="werte"><div class="wert" data-s>Höhe<b></b></div><div class="wert" data-s>Noch<b></b></div><div class="wert" data-s>Ankunft<b></b><small>deine Zeit</small></div></div>
+  </div>
   <div class="mehr" id="aMehr" data-fest></div>
-  <div class="blatt" id="aListe"><div class="titel">Flüge</div><div class="rolle" id="zeilen"></div></div>
+  <div class="blatt" id="aListe"><div class="titel">Flüge</div><div class="rolle">
+    <div class="ortzeile"><input class="feld" id="nummer" placeholder="Flugnummer, z. B. LH 400" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" enterkeyhint="search"><button class="knopf" id="nummerLos" type="button">Verfolgen</button></div><div id="fernTreffer"></div>
+    <button class="zeile" id="fernZeile" type="button" hidden><div class="logo"></div><div><span></span><small></small></div><div class="rechts"><span></span><small></small></div></button>
+    <div id="zeilen"></div></div></div>
   <div class="blatt" id="aEinst"><div class="titel">Einstellungen</div><div class="rolle">
     <div class="ueb">Standort</div><div class="ortzeile"><input class="feld" id="ort" placeholder="Straße, Hausnr., Ort" autocomplete="off" enterkeyhint="search"><button class="knopf" id="ortSuchen" type="button">Suchen</button><button class="knopf neben" id="ortAuto" type="button">Orten</button></div><div id="treffer"></div>
     <div class="ueb">Darstellung</div><div class="wahl" id="modus"></div>
