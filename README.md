@@ -15,7 +15,7 @@ Feste Werte per Link gehen auch: `?lat=13.7466&lon=100.5347&dir=90&fov=100&rad=3
 ## Datenquellen
 
 - Flugzeuge: adsb.fi (1 Abruf/s, nur privat, Quelle nennen), Ersatz adsb.lol (500 Abrufe am Tag). Der Server reicht die Abfrage weiter.
-- Route: adsbdb.com über das Rufzeichen. Das ist die übliche Route der Flugnummer, nicht immer der heutige Flug.
+- Route: adsbdb.com und hexdb.io über das Rufzeichen. Beide kennen nur die übliche Route und liegen teils daneben. Gezeigt wird die, die zu Ort, Flugrichtung und Höhe passt, sonst „Route unbekannt“.
 - Alle 10 Sekunden neu, dazwischen werden die Positionen weitergerechnet.
 - Kleine Karte rechts: Esri World Dark Gray. Große 3D-Karte: MapLibre 4.7.1 mit OpenFreeMap-Vektorkacheln (frei, ohne Schlüssel), eigener Apple-Maps-artiger Stil in `map3d.js`, tags hell, nachts dunkel.
 - 3D: three.js 0.160. `view3d.js` Fensterblick, `planes3d.js` Flugzeugtypen mit Airline-Lackierung (nur Farben, keine Logos), `modelle.html` zeigt alle Modelle zum Prüfen.
@@ -39,7 +39,8 @@ München-Stil wie auf dem Astrotoo, für Touch. Mit `?demo` laufen feste Testfl�
 - Hell/Dunkel/Auto in den Einstellungen, Auto nach Sonnenstand am Standort. Zum Testen `?modus=dunkel`.
 - `feder.js`: Federn werden vorberechnet und laufen auf der Grafikeinheit (nur transform/opacity). Keine Breiten, Höhen, Filter oder Canvas pro Bild animieren.
 - `karte.js`: Karte wird je Standort einmal in sechs Maßstäben gerechnet und als Bild gespeichert. Nach Änderung am Aussehen `STIL` hochzählen.
-- Routen aus adsbdb, die geografisch nicht passen können, werden ausgeblendet (`route()` in `app.js`).
+- Routen werden gegen Ort, Flugrichtung und Höhe geprüft (`passung()` in `strecke.js`, gleiche Regel als `passt()` in `server.py`).
+- Der Umkreis zählt nur waagerecht am Boden. Die Flughöhe spielt keine Rolle.
 - Hausschrift liegt nur lokal (`astrotoo/fonts`, lizenziert, nicht in Git). Ohne sie erscheint Barlow.
 - Standort, Umkreis, Karten, Logos und Fehler liegen in `daten/` (nicht in Git).
 

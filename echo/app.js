@@ -1,6 +1,7 @@
 import { Federn, Insel, AUF, ZU, jetzt, spieleBilder, blendeEin, blendeAus } from './feder.js';
 import { STUFEN, GLAS, kante, karten, unscharf } from './karte.js';
 import { Weltkarte, stand } from './fern.js';
+import { besteRoute } from './strecke.js';
 
 const $ = id => document.getElementById(id), rad = d => d * Math.PI / 180;
 const q = new URLSearchParams(location.search), DEMO = q.has('demo');
@@ -64,13 +65,12 @@ const km = d => (d < 10000 ? z1.format(d / 1000) : z0.format(d / 1000)) + ' km';
 const RICHT = ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'];
 const DEUTSCH = { Cologne: 'Köln', Munich: 'München', Vienna: 'Wien', Zurich: 'Zürich', Geneva: 'Genf', Milan: 'Mailand', Rome: 'Rom', Venice: 'Venedig', Naples: 'Neapel', Lisbon: 'Lissabon', Prague: 'Prag', Warsaw: 'Warschau', Copenhagen: 'Kopenhagen', Brussels: 'Brüssel', Athens: 'Athen', Bucharest: 'Bukarest', Belgrade: 'Belgrad', Moscow: 'Moskau', Nuremberg: 'Nürnberg', Dusseldorf: 'Düsseldorf', 'Frankfurt am Main': 'Frankfurt', 'Palma de Mallorca': 'Palma', Singapore: 'Singapur', Cairo: 'Kairo', Nice: 'Nizza', Thessaloniki: 'Thessaloniki', Seville: 'Sevilla', Florence: 'Florenz', 'Tel Aviv': 'Tel Aviv', Beijing: 'Peking', 'New York': 'New York', Luxembourg: 'Luxemburg', Strasbourg: 'Straßburg', Gothenburg: 'Göteborg', Krakow: 'Krakau', Antalya: 'Antalya' };
 const TYP = { A19N: 'Airbus A319neo', A20N: 'Airbus A320neo', A21N: 'Airbus A321neo', A318: 'Airbus A318', A319: 'Airbus A319', A320: 'Airbus A320', A321: 'Airbus A321', A332: 'Airbus A330-200', A333: 'Airbus A330-300', A339: 'Airbus A330-900neo', A343: 'Airbus A340-300', A346: 'Airbus A340-600', A359: 'Airbus A350-900', A35K: 'Airbus A350-1000', A388: 'Airbus A380', A306: 'Airbus A300-600', B734: 'Boeing 737-400', B737: 'Boeing 737-700', B738: 'Boeing 737-800', B739: 'Boeing 737-900', B38M: 'Boeing 737 MAX 8', B744: 'Boeing 747-400', B748: 'Boeing 747-8', B752: 'Boeing 757-200', B763: 'Boeing 767-300', B772: 'Boeing 777-200', B77L: 'Boeing 777F', B77W: 'Boeing 777-300ER', B788: 'Boeing 787-8', B789: 'Boeing 787-9', B78X: 'Boeing 787-10', BCS1: 'Airbus A220-100', BCS3: 'Airbus A220-300', E170: 'Embraer 170', E75L: 'Embraer 175', E190: 'Embraer 190', E195: 'Embraer 195', E290: 'Embraer E190-E2', E295: 'Embraer E195-E2', CRJ9: 'Bombardier CRJ900', AT76: 'ATR 72-600', AT75: 'ATR 72-500', DH8D: 'Dash 8 Q400', MD11: 'McDonnell MD-11', C172: 'Cessna 172', EC35: 'Hubschrauber EC135' };
-// Die Datenbank kennt nur die übliche Route zum Rufzeichen und liegt manchmal daneben.
-// Läge das Flugzeug dafür weit abseits der Strecke, zeigen wir lieber keine Route.
+// Strecke nur zeigen, wenn sie zu Ort, Richtung und Höhe des Flugzeugs passt (strecke.js). Neu geprüft bei jedem Datenabruf.
 function route(p){
-  const r = p && routen.get(p.cs); if (!r) return null;
-  const o = r.origin, d = r.destination; if (o.lat == null || d.lat == null) return r;
-  const ganz = abstand(o.lat, o.lon, d.lat, d.lon).d, umweg = abstand(o.lat, o.lon, S.lat, S.lon).d + abstand(S.lat, S.lon, d.lat, d.lon).d - ganz;
-  return umweg < 250000 + ganz * .15 ? r : null;
+  const roh = p && routen.get(p.cs); if (!roh) return null;
+  if (p.rzeit === p.tk && p.rroh === roh) return p.rgut;
+  const e = wo(p, p.tk), ort = { lat: S.lat - e.y / 111320, lon: S.lon + e.x / (111320 * Math.cos(rad(S.lat))), h: p.h0, kurs: p.kurs };
+  const gut = besteRoute(roh, ort, p.rroh === roh ? p.rgut : null); Object.assign(p, { rzeit: p.tk, rroh: roh, rgut: gut }); return gut;
 }
 // Flugzeugtyp ausgeschrieben und kurz (A320, 737-800, CRJ900)
 function formatDesc(s){
@@ -85,7 +85,7 @@ const LAGE_SVG = {
 };
 const stadt = a => { let c = (a.city || a.name || '').trim(); c = c.includes(',') ? c.split(',').pop().trim() : c; return (DEUTSCH[c] || c).slice(0, 15); };
 const code = a => a.iata || a.icao || '?';
-function nummer(p){ const r = route(p), c = r && /^([A-Z]{2}|[A-Z][0-9]|[0-9][A-Z])[0-9]/.test(r.iata || '') ? r.iata : p.cs || p.reg || p.hex.toUpperCase(); return c.replace(/^([A-Z]{2,3}|[A-Z]\d|\d[A-Z])(\d+[A-Z]*)$/, '$1 $2'); }
+function nummer(p){ const r = routen.get(p.cs), c = r && /^([A-Z]{2}|[A-Z][0-9]|[0-9][A-Z])[0-9]/.test(r.iata || '') ? r.iata : p.cs || p.reg || p.hex.toUpperCase(); return c.replace(/^([A-Z]{2,3}|[A-Z]\d|\d[A-Z])(\d+[A-Z]*)$/, '$1 $2'); }
 function reise(p, l){
   const r = route(p); if (!r || r.origin.lat == null || r.destination.lat == null) return null;
   const la = S.lat - l.y / 111320, lo = S.lon + l.x / (111320 * Math.cos(rad(S.lat)));

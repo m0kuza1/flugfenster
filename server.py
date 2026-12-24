@@ -114,16 +114,52 @@ def schlank(data):
     return out
 
 
-def fetch_route(cs):
+# Städte zu Flughäfen, die hexdb nur mit vollem Namen kennt
+STADT = dict(p.split(":") for p in (
+    "AMS:Amsterdam|RTM:Rotterdam|EIN:Eindhoven|BRU:Brüssel|CRL:Charleroi|LGG:Lüttich|LUX:Luxemburg|DUS:Düsseldorf|NRN:Weeze|CGN:Köln|DTM:Dortmund|"
+    "FMO:Münster|PAD:Paderborn|HAJ:Hannover|HAM:Hamburg|BRE:Bremen|BER:Berlin|LEJ:Leipzig|DRS:Dresden|FRA:Frankfurt|HHN:Hahn|STR:Stuttgart|FKB:Karlsruhe|"
+    "FDH:Friedrichshafen|FMM:Memmingen|NUE:Nürnberg|MUC:München|SCN:Saarbrücken|GWT:Westerland|LHR:London|LGW:London|STN:London|LTN:London|LCY:London|SEN:London|"
+    "BHX:Birmingham|MAN:Manchester|LPL:Liverpool|EMA:East Midlands|LBA:Leeds|NCL:Newcastle|BRS:Bristol|EDI:Edinburgh|GLA:Glasgow|BFS:Belfast|DUB:Dublin|ORK:Cork|"
+    "SNN:Shannon|CDG:Paris|ORY:Paris|BVA:Paris|LYS:Lyon|NCE:Nizza|MRS:Marseille|TLS:Toulouse|BOD:Bordeaux|NTE:Nantes|BSL:Basel|ZRH:Zürich|GVA:Genf|VIE:Wien|"
+    "SZG:Salzburg|INN:Innsbruck|GRZ:Graz|LNZ:Linz|KLU:Klagenfurt|PRG:Prag|BTS:Bratislava|KSC:Košice|BUD:Budapest|WAW:Warschau|WMI:Warschau|KRK:Krakau|GDN:Danzig|"
+    "KTW:Kattowitz|WRO:Breslau|POZ:Posen|CPH:Kopenhagen|BLL:Billund|ARN:Stockholm|NYO:Stockholm|GOT:Göteborg|OSL:Oslo|TRF:Oslo|BGO:Bergen|SVG:Stavanger|HEL:Helsinki|"
+    "TLL:Tallinn|RIX:Riga|VNO:Vilnius|KUN:Kaunas|KEF:Reykjavik|MAD:Madrid|BCN:Barcelona|GRO:Girona|VLC:Valencia|ALC:Alicante|AGP:Málaga|SVQ:Sevilla|BIO:Bilbao|"
+    "PMI:Palma|IBZ:Ibiza|MAH:Menorca|TFS:Teneriffa|TFN:Teneriffa|LPA:Gran Canaria|FUE:Fuerteventura|ACE:Lanzarote|LIS:Lissabon|OPO:Porto|FAO:Faro|FNC:Funchal|"
+    "MXP:Mailand|LIN:Mailand|BGY:Bergamo|TRN:Turin|VCE:Venedig|TSF:Treviso|BLQ:Bologna|PSA:Pisa|FLR:Florenz|FCO:Rom|CIA:Rom|NAP:Neapel|BRI:Bari|BDS:Brindisi|"
+    "CTA:Catania|PMO:Palermo|SUF:Lamezia|CAG:Cagliari|OLB:Olbia|MLA:Malta|LJU:Ljubljana|ZAG:Zagreb|SPU:Split|DBV:Dubrovnik|PUY:Pula|ZAD:Zadar|SJJ:Sarajevo|"
+    "BEG:Belgrad|PRN:Pristina|SKP:Skopje|TIA:Tirana|SOF:Sofia|VAR:Varna|BOJ:Burgas|OTP:Bukarest|CLJ:Cluj|TSR:Timișoara|IAS:Iași|CRA:Craiova|SBZ:Sibiu|RMO:Chișinău|"
+    "ATH:Athen|SKG:Thessaloniki|HER:Heraklion|CHQ:Chania|RHO:Rhodos|KGS:Kos|CFU:Korfu|JTR:Santorin|JMK:Mykonos|LCA:Larnaka|PFO:Paphos|IST:Istanbul|SAW:Istanbul|"
+    "AYT:Antalya|ADB:Izmir|ESB:Ankara|DLM:Dalaman|BJV:Bodrum|ASR:Kayseri|ADA:Adana|TLV:Tel Aviv|AMM:Amman|BEY:Beirut|DAM:Damaskus|CAI:Kairo|HRG:Hurghada|"
+    "RMF:Marsa Alam|SSH:Sharm el-Sheikh|TUN:Tunis|ALG:Algier|CMN:Casablanca|RAK:Marrakesch|AGA:Agadir|NDR:Nador|TNG:Tanger|DXB:Dubai|DWC:Dubai|AUH:Abu Dhabi|"
+    "DOH:Doha|BAH:Bahrain|KWI:Kuwait|RUH:Riad|JED:Dschidda|MCT:Maskat|EBL:Erbil|TBS:Tiflis|EVN:Eriwan|GYD:Baku|DEL:Delhi|BOM:Mumbai|BLR:Bengaluru|BKK:Bangkok|"
+    "DMK:Bangkok|HKT:Phuket|SIN:Singapur|KUL:Kuala Lumpur|CGK:Jakarta|DPS:Bali|SGN:Ho-Chi-Minh|HAN:Hanoi|HKG:Hongkong|PVG:Shanghai|PEK:Peking|PKX:Peking|CAN:Guangzhou|"
+    "ICN:Seoul|NRT:Tokio|HND:Tokio|KIX:Osaka|TPE:Taipeh|JFK:New York|EWR:New York|LGA:New York|BOS:Boston|IAD:Washington|PHL:Philadelphia|ATL:Atlanta|MIA:Miami|"
+    "MCO:Orlando|ORD:Chicago|DTW:Detroit|DFW:Dallas|IAH:Houston|DEN:Denver|LAS:Las Vegas|LAX:Los Angeles|SFO:San Francisco|SEA:Seattle|YYZ:Toronto|YUL:Montreal|"
+    "YVR:Vancouver|MEX:Mexiko-Stadt|CUN:Cancún|PUJ:Punta Cana|HAV:Havanna|GRU:São Paulo|GIG:Rio de Janeiro|EZE:Buenos Aires|BOG:Bogotá|JNB:Johannesburg|"
+    "CPT:Kapstadt|NBO:Nairobi|ADD:Addis Abeba|LOS:Lagos|MRU:Mauritius|MLE:Malé|SYD:Sydney|MEL:Melbourne").split("|"))
+FLUGHAFEN_TTL = 30 * 86400
+
+
+def flughafen(icao):
+    def hole():
+        a = get_json(f"https://hexdb.io/api/v1/airport/icao/{icao}", timeout=6)
+        name = a.get("airport") or ""
+        return {"iata": a.get("iata") or None, "icao": icao, "name": name, "country": a.get("country_code"),
+                "city": STADT.get(a.get("iata")) or re.split(r" (?:International|Intl|Regional|Airport|Air Base)", name)[0],
+                "lat": a["latitude"], "lon": a["longitude"]}, None
+    return cached(("fh", icao), FLUGHAFEN_TTL, hole)
+
+
+def route_adsbdb(cs):
     try:
         data = get_json(f"https://api.adsbdb.com/v0/callsign/{cs}")
     except urllib.error.HTTPError as e:
         if e.code == 404:
-            return {"cs": cs, "found": False}, MISS_TTL
+            return None
         raise
     fr = (data.get("response") or {}).get("flightroute")
     if not isinstance(fr, dict):
-        return {"cs": cs, "found": False}, MISS_TTL
+        return None
 
     def apt(x):
         x = x or {}
@@ -131,13 +167,50 @@ def fetch_route(cs):
                 "city": x.get("municipality"), "name": x.get("name"),
                 "country": x.get("country_name"),
                 "lat": x.get("latitude"), "lon": x.get("longitude")}
+    return {"iata": fr.get("callsign_iata"), "icao": fr.get("callsign_icao"), "airline": (fr.get("airline") or {}).get("name"),
+            "origin": apt(fr.get("origin")), "destination": apt(fr.get("destination"))}
 
-    al = fr.get("airline") or {}
-    return {"cs": cs, "found": True,
-            "iata": fr.get("callsign_iata"), "icao": fr.get("callsign_icao"),
-            "airline": al.get("name"),
-            "origin": apt(fr.get("origin")),
-            "destination": apt(fr.get("destination"))}, None
+
+def route_hexdb(cs):
+    try:
+        ks = str(get_json(f"https://hexdb.io/api/v1/route/icao/{cs}", timeout=6).get("route") or "").split("-")
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return []
+        raise
+    if len(ks) < 2 or not all(re.fullmatch(r"[A-Z0-9]{4}", k) for k in ks):
+        return []
+    # Mit Zwischenstopp (A-B-C) kann jedes Teilstück gemeint sein
+    hs = [flughafen(k) for k in ks[:5]]
+    return [{"origin": a, "destination": b} for a, b in zip(hs, hs[1:])]
+
+
+def fetch_route(cs):
+    """Beide Quellen fragen. Welche Strecke stimmt, entscheidet die Anzeige nach Ort, Richtung und Höhe (strecke.js)."""
+    haupt, mehr, gestoert = None, [], 0
+    try:
+        haupt = route_adsbdb(cs)
+    except Exception:
+        gestoert += 1
+    icao = (haupt or {}).get("icao") or cs
+    try:
+        mehr = route_hexdb(icao) if re.match(r"[A-Z]{3}[0-9]", icao) else []
+    except Exception:
+        gestoert += 1
+    if gestoert == 2:
+        raise RuntimeError("Streckendaten nicht erreichbar")
+    if not haupt and not mehr:
+        return {"cs": cs, "found": False}, 120 if gestoert else MISS_TTL
+    if not haupt:
+        haupt = {"iata": None, "icao": icao, "airline": None, **mehr.pop(0)}
+        try:
+            firma = cached(("firma", icao[:3]), FLUGHAFEN_TTL, lambda: (get_json(f"https://api.adsbdb.com/v0/airline/{icao[:3]}")["response"][0], None))
+            haupt.update(airline=firma["name"], iata=(firma.get("iata") or icao[:3]) + icao[3:])
+        except Exception:
+            pass
+    gleich = {(haupt["origin"]["icao"], haupt["destination"]["icao"])}
+    haupt["andere"] = [r for r in mehr if (r["origin"]["icao"], r["destination"]["icao"]) not in gleich]
+    return {"cs": cs, "found": True, **haupt}, 600 if gestoert else None
 
 
 # ---------- Einen Flug weltweit verfolgen ----------
@@ -176,13 +249,25 @@ def zwischenpunkt(o, z, f):
     return math.degrees(math.atan2(a * math.sin(la1) + b * math.sin(la2), math.hypot(x, y))), math.degrees(math.atan2(y, x))
 
 
+def richtung(la1, lo1, la2, lo2):
+    p1, p2, dl = math.radians(la1), math.radians(la2), math.radians(lo2 - lo1)
+    return math.degrees(math.atan2(math.sin(dl) * math.cos(p2), math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl))) % 360
+
+
 def passt(r, a):
-    """Liegt das Flugzeug ungefähr auf dieser Strecke? Die Datenbank liegt manchmal daneben."""
+    """Passt die Strecke zu Ort, Richtung und Höhe? Gleiche Regel wie passung() in echo/strecke.js."""
     o, z = r["origin"], r["destination"]
     if None in (o["lat"], o["lon"], z["lat"], z["lon"]):
         return False
-    ganz = km(o["lat"], o["lon"], z["lat"], z["lon"])
-    return km(o["lat"], o["lon"], a["lat"], a["lon"]) + km(a["lat"], a["lon"], z["lat"], z["lon"]) < 250 + ganz * 1.15
+    ganz, weg, rest = km(o["lat"], o["lon"], z["lat"], z["lon"]), km(o["lat"], o["lon"], a["lat"], a["lon"]), km(a["lat"], a["lon"], z["lat"], z["lon"])
+    if ganz < 20 or weg + rest - ganz > 40 + .15 * ganz + max(0, ganz - 4000) * .15 + (40 if min(weg, rest) < 80 else 0):
+        return False
+    h = a.get("alt_geom") if isinstance(a.get("alt_geom"), (int, float)) else a.get("alt_baro")
+    h = h * .3048 if isinstance(h, (int, float)) else 0
+    ab = abs((a.get("track", 0) - richtung(a["lat"], a["lon"], z["lat"], z["lon"]) + 540) % 360 - 180)
+    if h > 3000 and weg > 40 and rest > 120 and ab > 100:
+        return False
+    return not (h > 6000 and (rest < h / 90 or weg < h / 200))
 
 
 def route_zu(cs):
@@ -214,7 +299,7 @@ def suche_strecke(kuerzel, route):
             r = route_zu(a["flight"].strip())
         except Exception:
             return False
-        return r["found"] and (r["origin"]["icao"], r["destination"]["icao"]) == (o["icao"], z["icao"])
+        return r["found"] and any((x["origin"]["icao"], x["destination"]["icao"]) == (o["icao"], z["icao"]) for x in [r, *r["andere"]])
     liste = list(funde.values())
     with ThreadPoolExecutor(4) as ex:
         return [a for a, ja in zip(liste, ex.map(gleiche_strecke, liste)) if ja]
@@ -227,6 +312,8 @@ def suche_flug(text):
     if ("-" in roh and not nummer) or re.fullmatch(r"N[1-9][0-9]{0,4}[A-Z]{0,2}", q) and not nummer:
         reg = re.sub(r"[^A-Z0-9-]", "", roh)
         return {"nr": reg, "route": None, "sicher": True, "ac": weltweit("reg", reg)[:1]}, None
+    # Auch so, wie die Anzeige es schreibt: KL 35G
+    nummer = nummer or re.fullmatch(r"([A-Z]{2}|[A-Z][0-9]|[0-9][A-Z])0*([1-9][0-9]{0,3}[A-Z]{1,2})", q)
     if re.fullmatch(r"[A-Z]{3}[0-9][A-Z0-9]{0,4}", q):
         r = route_zu(q)
         return {"nr": r.get("iata") or q, "route": r if r["found"] else None, "sicher": True, "ac": weltweit("callsign", q)[:1]}, None

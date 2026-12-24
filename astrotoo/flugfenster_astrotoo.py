@@ -30,7 +30,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from server import fetch_aircraft, fetch_route  # noqa: E402  (gleiche Quellen wie die App)
+from server import fetch_aircraft, fetch_route, passt  # noqa: E402  (gleiche Quellen wie die App)
 
 STATE = HERE / "zustand.json"
 DEFAULTS = {"lat": 13.7466, "lon": 100.5347, "alt": 30, "rad": 30}
@@ -641,7 +641,8 @@ def frame(S):
     if a and (a.get("flight") or "").strip():
         try:
             rt, _ = fetch_route((a.get("flight") or "").strip())
-            rt = rt if rt.get("found") else None
+            gut = next((x for x in [rt, *rt.get("andere", [])] if passt(x, a)), None) if rt.get("found") else None
+            rt = {**rt, "origin": gut["origin"], "destination": gut["destination"]} if gut else None
         except Exception:
             rt = None
     img = draw(a, st, rt, len(ac))

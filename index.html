@@ -323,12 +323,20 @@ function stateOf(p, now){
 // ---------- Text ----------
 const fmt0 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
 const fmt1 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
-const routeOf = p => { const r = routes.get(p.cs); return r && r !== 'pending' ? r : null; };
+// Strecke nur zeigen, wenn sie zu Ort, Richtung und Höhe passt (gleiche Regel wie in der Echo-Ansicht, echo/strecke.js)
+let besteRoute = null; import('./echo/strecke.js').then(m => { besteRoute = m.besteRoute; }).catch(() => {});
+const rohRoute = p => { const r = routes.get(p.cs); return r && r !== 'pending' ? r : null; };
+function routeOf(p){
+  const r = routes.get(p.cs); if (!r || r === 'pending' || !besteRoute) return null;
+  if (p.rt0 === p.t0 && p.rroh === r) return p.rgut;
+  const gut = besteRoute(r, { lat: p.lat0, lon: p.lon0, h: p.alt0, kurs: p.track || 0 }, p.rroh === r ? p.rgut : null);
+  Object.assign(p, { rt0: p.t0, rroh: r, rgut: gut }); return gut;
+}
 const icao = p => (p.cs || '').slice(0, 3).toUpperCase();
 const airColor = p => AIR[icao(p)] || '#5A5F6B';
-function airCode(p){ const r = routeOf(p); const m = r && r.iata && /^([A-Z0-9]{2})\d/.exec(r.iata); return m && /[A-Z]/.test(m[1]) ? m[1] : icao(p) || '?'; }
+function airCode(p){ const r = rohRoute(p); const m = r && r.iata && /^([A-Z0-9]{2})\d/.exec(r.iata); return m && /[A-Z]/.test(m[1]) ? m[1] : icao(p) || '?'; }
 function flightLabel(p){
-  const r = routeOf(p), iata = r && r.iata && /[A-Z]/.test(r.iata) ? r.iata : null;
+  const r = rohRoute(p), iata = r && r.iata && /[A-Z]/.test(r.iata) ? r.iata : null;
   const code = iata || p.cs || p.reg || p.hex.toUpperCase();
   return code.replace(/^([A-Z]{2,3}|[A-Z]\d|\d[A-Z])(\d+[A-Z]?)$/, '$1 $2');
 }
@@ -606,7 +614,7 @@ function updateHud(list, nView, mapMode){
 let v3 = null, m3 = null, lastBg = 0, mapBlend = 0, lastAudible = 0, lastBlendT = 0;
 const api = {
   S: () => S, airColor, move,
-  airlineName: p => { const r = routeOf(p); return r && r.airline ? r.airline : ''; },
+  airlineName: p => { const r = rohRoute(p); return r && r.airline ? r.airline : ''; },
   isNight: () => sunPos(nowDate(), S.lat, S.lon).alt < -2,
   enu(lat, lon, h){                                    // Meter Ost/Nord um dich, Erdkrümmung als Absenkung
     const north = (lat - S.lat) * 110574, east = (lon - S.lon) * 111320 * Math.cos(rad(S.lat)), d = Math.hypot(north, east);

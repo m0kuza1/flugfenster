@@ -1,30 +1,19 @@
 // Einen Flug weltweit verfolgen: Rechnen und Strecke zeichnen. Die Weltkarte wird je Flug einmal als Bild
 // gerechnet, danach bewegt sich nur noch der Flieger. So bleibt es auch auf dem Echo leicht.
 import { stil, ladeMapLibre } from './karte.js';
+import { strecke, kurs, besteRoute } from './strecke.js';
 const rad = d => d * Math.PI / 180, grad = r => r * 180 / Math.PI;
 
-export function strecke(a, b){                           // Meter auf der Erdkugel
-  const p1 = rad(a.lat), p2 = rad(b.lat), h = Math.sin((p2 - p1) / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(rad(b.lon - a.lon) / 2) ** 2;
-  return 12742000 * Math.asin(Math.min(1, Math.sqrt(h)));
-}
 export function punkt(a, b, f){                          // Punkt auf der kürzesten Strecke, f von 0 bis 1
   const d = strecke(a, b) / 6371000; if (d < 1e-6) return { lat: a.lat, lon: a.lon };
   const [la1, lo1, la2, lo2] = [a.lat, a.lon, b.lat, b.lon].map(rad), A = Math.sin((1 - f) * d) / Math.sin(d), B = Math.sin(f * d) / Math.sin(d);
   const x = A * Math.cos(la1) * Math.cos(lo1) + B * Math.cos(la2) * Math.cos(lo2), y = A * Math.cos(la1) * Math.sin(lo1) + B * Math.cos(la2) * Math.sin(lo2);
   return { lat: grad(Math.atan2(A * Math.sin(la1) + B * Math.sin(la2), Math.hypot(x, y))), lon: grad(Math.atan2(y, x)) };
 }
-function kurs(a, b){
-  const p1 = rad(a.lat), p2 = rad(b.lat), dl = rad(b.lon - a.lon);
-  return (grad(Math.atan2(Math.sin(dl) * Math.cos(p2), Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl))) + 360) % 360;
-}
-// Route aus der Datenbank nur zeigen, wenn das Flugzeug ungefähr darauf liegt
-export function routeZu(route, ort){
-  const o = route && route.origin, z = route && route.destination; if (!o || !z || o.lat == null || z.lat == null) return null;
-  return !ort || strecke(o, ort) + strecke(ort, z) < 250000 + strecke(o, z) * 1.15 ? route : null;
-}
 const STILL = 90000;                                     // so lange ohne Signal, dann wird geschätzt
 export function stand(f, t = Date.now()){
-  const l = f.letzte, r = routeZu(f.route, l), z = r && r.destination, still = t - l.zeit > STILL;
+  const l = f.letzte, r = (l.boden ? null : besteRoute(f.route, l, f.gut)) || f.gut || null, z = r && r.destination, still = t - l.zeit > STILL;
+  if (r) f.gut = r;                                      // einmal erkannt, bleibt die Strecke auch beim Kurven vor der Landung
   let ort = { lat: l.lat, lon: l.lon }, k = l.kurs, art = 'live';
   if (l.boden) art = z && strecke(ort, z) < 15000 ? 'gelandet' : 'boden';
   else if (still) {
