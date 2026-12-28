@@ -46,7 +46,7 @@ AC_QUELLEN = ("https://opendata.adsb.fi/api/v3/lat/{lat:.4f}/lon/{lon:.4f}/dist/
 LOGO_QUELLEN = ("https://raw.githubusercontent.com/Jxck-S/airline-logos/main/flightaware_logos/{}.png",
                 "https://raw.githubusercontent.com/Jxck-S/airline-logos/main/radarbox_logos/{}.png")
 OPENSKY_DB_URL = "https://s3.opensky-network.org/data-samples/metadata/aircraftDatabase.zip"
-EINST_FELDER = {"lat": (-85, 85), "lon": (-180, 180), "alt": (0, 5000), "rad": (3, 80)}
+EINST_FELDER = {"lat": (-85, 85), "lon": (-180, 180), "alt": (0, 5000), "rad": (1, 80)}
 PULS = {"zeit": 0, "version": None}
 AC_TTL = 1.5        # Sekunden: frische Live-Daten im 2-Sekunden-Takt, sicher im 1/s-Limit
 ROUTE_TTL = 6 * 3600
@@ -368,6 +368,8 @@ def speichere_einstellungen(neu):
             e[k] = v
     if neu.get("modus") in ("auto", "hell", "dunkel"):
         e["modus"] = neu["modus"]
+    if neu.get("ansicht") in ("karte", "gross"):
+        e["ansicht"] = neu["ansicht"]
     if "ort" in neu:
         e["ort"] = str(neu["ort"])[:80]
     if "flug" in neu:

@@ -21,7 +21,7 @@
 @font-face{font-family:Barlow;font-weight:500;src:url(fonts/barlow-latin-ext-500-normal.woff2);unicode-range:U+0100-02AF,U+1E00-1EFF}
 @font-face{font-family:Barlow;font-weight:600;src:url(fonts/barlow-latin-ext-600-normal.woff2);unicode-range:U+0100-02AF,U+1E00-1EFF}
 :root{--u:1px;--navy:#252940;--blau:#3E45A8;--lav:#C0C3F0;--hell:#ECEDF9;--insel:#EEEFFA;--grau:#6E7080;--grund:#F3F3FA;--flaeche:#fff;--balken:#3E45A8;--chip:#252940;--chiptext:#fff;--schein1:#CCCFF3;--schein2:#D9DBF5;--glas:rgba(242,243,253,.4);--kante:rgba(255,255,255,.75);--marke:#fff;--linie1:#252940;--linie2:#C0C3F0}
-[data-m=dunkel]{--navy:#F2F3FC;--blau:#A9AFF7;--lav:#4A5088;--hell:#343955;--insel:#1E2233;--grau:#A0A4C0;--grund:#171A28;--flaeche:#2A2E44;--balken:#8188F2;--chip:#C9CCF8;--chiptext:#1B1E2E;--schein1:#343B70;--schein2:#2A3058;--glas:rgba(34,38,60,.42);--kante:rgba(255,255,255,.13);--marke:#454B70;--linie1:#8188F2;--linie2:#343B66}
+html{--gelb:#F0A800}[data-m=dunkel]{--gelb:#FFC629;--navy:#F2F3FC;--blau:#A9AFF7;--lav:#4A5088;--hell:#343955;--insel:#1E2233;--grau:#A0A4C0;--grund:#171A28;--flaeche:#2A2E44;--balken:#8188F2;--chip:#C9CCF8;--chiptext:#1B1E2E;--schein1:#343B70;--schein2:#2A3058;--glas:rgba(34,38,60,.42);--kante:rgba(255,255,255,.13);--marke:#454B70;--linie1:#8188F2;--linie2:#343B66}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overflow:hidden;background:var(--grund);color:var(--navy);font:500 calc(24*var(--u))/1.15 Muc,Barlow,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none}
 button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-align:left;padding:0}
@@ -126,21 +126,26 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 .wahl{display:flex;gap:calc(10*var(--u));margin:calc(10*var(--u)) 0}
 .wahl button{flex:1;height:calc(80*var(--u));border-radius:calc(26*var(--u));background:var(--flaeche);text-align:center;font-weight:600}
 .wahl .an{background:var(--chip);color:var(--chiptext)}
+.regler{display:flex;align-items:center;gap:calc(10*var(--u));margin:calc(10*var(--u)) 0}
+.regler button{flex:none;width:calc(80*var(--u));height:calc(112*var(--u));border-radius:calc(26*var(--u));background:var(--flaeche);text-align:center;font-weight:600;font-size:calc(42*var(--u));touch-action:none}.regler button:active{background:var(--lav)}
+.bahn{position:relative;flex:1;height:calc(112*var(--u));border-radius:calc(26*var(--u));background:var(--flaeche);touch-action:none;text-align:center;padding-top:calc(16*var(--u))}.bahn b{font-weight:600;font-size:calc(34*var(--u))}
+.bahn i{position:absolute;left:calc(32*var(--u));right:calc(32*var(--u));top:calc(76*var(--u));height:calc(10*var(--u));border-radius:9px;background:var(--hell);overflow:hidden}.bahn u{position:absolute;inset:0;background:var(--balken);transform-origin:0 0}
+.bahn s{position:absolute;left:calc(32*var(--u));top:calc(64*var(--u));width:calc(34*var(--u));height:calc(34*var(--u));margin-left:calc(-17*var(--u));border-radius:50%;background:var(--chip);box-shadow:0 2px 8px rgba(37,41,64,.35)}
 .quelle{padding:calc(22*var(--u)) calc(10*var(--u));color:var(--grau);font-size:calc(20*var(--u));line-height:1.4}
 #fzModal{position:fixed;inset:0;z-index:18;background:rgba(12,15,26,.72);display:flex;align-items:center;justify-content:center;padding:calc(28*var(--u))}
 #fzModal[hidden]{display:none!important}
-.fzbox{width:min(100%,calc(1060*var(--u)));max-height:calc(740*var(--u));background:var(--insel);border-radius:calc(40*var(--u));padding:calc(28*var(--u));box-shadow:0 16px 48px rgba(0,0,0,.45);display:grid;grid-template-columns:calc(460*var(--u)) 1fr;gap:calc(26*var(--u));position:relative}
-.fzbild{position:relative;border-radius:calc(28*var(--u));overflow:hidden;background:var(--flaeche);min-height:calc(310*var(--u));display:flex;flex-direction:column;justify-content:center;align-items:center}
+.fzbox{width:min(100%,calc(1060*var(--u)));max-height:calc(740*var(--u));background:var(--insel);border-radius:calc(40*var(--u));padding:calc(28*var(--u));box-shadow:0 16px 48px rgba(0,0,0,.45);display:grid;grid-template-columns:calc(640*var(--u)) minmax(0,1fr);gap:calc(20*var(--u)) calc(28*var(--u));position:relative}
+.fzbild{position:relative;border-radius:calc(28*var(--u));overflow:hidden;background:var(--flaeche);aspect-ratio:3/2;align-self:start;display:flex;flex-direction:column;justify-content:center;align-items:center}
 .fzbild img{width:100%;height:100%;object-fit:cover;display:block}
 .fzbild .fzleer{color:var(--grau);font-size:calc(24*var(--u));padding:calc(24*var(--u));text-align:center}
 .fzbild .fzcredit{position:absolute;left:calc(12*var(--u));bottom:calc(12*var(--u));background:rgba(15,18,30,.72);color:#fff;font-size:calc(18*var(--u));padding:calc(5*var(--u)) calc(12*var(--u));border-radius:99px}
-.fzrechts{display:flex;flex-direction:column;gap:calc(16*var(--u));min-width:0}
+.fzrechts{display:contents}.fzseite{display:flex;flex-direction:column;justify-content:space-between;min-width:0}
 .fzkopf{display:flex;align-items:flex-start;justify-content:space-between;gap:calc(14*var(--u))}
 .fztitel{font-weight:600;font-size:calc(42*var(--u));line-height:1.1}
 .fzunter{color:var(--blau);font-weight:600;font-size:calc(24*var(--u));margin-top:calc(6*var(--u))}
 .fzzu{flex:none;width:calc(64*var(--u));height:calc(64*var(--u));border-radius:50%;background:var(--flaeche);color:var(--navy);font-size:calc(36*var(--u));display:grid;place-items:center;line-height:1}
 .fzzu:active{transform:scale(.92)}
-.fzgrid{display:grid;grid-template-columns:1fr 1fr;gap:calc(12*var(--u));flex:1}
+.fzgrid{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(12*var(--u))}
 .fzgrid .wert{height:auto;min-height:calc(104*var(--u));padding:calc(16*var(--u)) calc(20*var(--u));font-size:calc(19*var(--u))}
 .fzgrid .wert b{font-size:calc(30*var(--u));line-height:1.15;overflow:hidden;text-overflow:ellipsis}
 .fzgrid .wert b.l{font-size:calc(23*var(--u))}
@@ -158,11 +163,39 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 .wert small{font-weight:500;font-size:calc(19*var(--u));text-transform:none;letter-spacing:0;color:var(--grau);margin-top:calc(-6*var(--u))}
 #nummer{text-transform:uppercase}#nummer::placeholder{text-transform:none}
 #fernZeile{box-shadow:inset 0 0 0 calc(4*var(--u)) var(--balken)}
+#gross{position:fixed;inset:0;z-index:4;overflow:hidden;opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s .4s;
+  --himmel:#F3F3FA;--h3a:#7A82E0;--h3b:#5058B4;--h4a:#5D65C4;--h4b:#3E45A8;--leise:#4A5088}
+[data-m=dunkel] #gross{--himmel:#171A28;--h3a:#3E45A8;--h3b:#23284F;--h4a:#2A3068;--h4b:#191C2E;--leise:#C9CCF8}
+.grossAn #gross{opacity:1;visibility:visible;transition:opacity .4s}
+#gross:before{content:"";position:absolute;left:0;right:0;top:0;height:calc(260*var(--u));background:linear-gradient(var(--himmel) 25%,transparent)}
+.ringe,.faden{display:none;position:absolute}.grossAn .ringe,.grossAn .faden{display:block}.ich .ringe{left:calc(-560*var(--u));top:calc(-560*var(--u));width:calc(1120*var(--u));height:calc(1120*var(--u));fill:none;stroke:var(--blau);stroke-width:2}
+.faden{left:0;top:calc(-2*var(--u));height:calc(4*var(--u));transform-origin:0 50%;background:radial-gradient(circle,var(--gelb) calc(2*var(--u)),transparent calc(2.5*var(--u))) 0 0/calc(11*var(--u)) calc(4*var(--u)) repeat-x;transition:width 1s linear}
+.grossAn .flieger.held svg{fill:var(--gelb)}.grossAn .flieger b,.grossAn #linie{display:none}
+#gross .huegel{position:absolute;left:0;top:calc(-64*var(--u));width:100%;height:calc(100% + 64*var(--u));opacity:.8}
+.gmitte{position:absolute;left:50%;top:0;width:calc(1280*var(--u));height:calc(800*var(--u));margin-left:calc(-640*var(--u))}.gmitte>*{position:absolute}
+.gort{left:calc(48*var(--u));top:calc(36*var(--u));line-height:1;white-space:nowrap}.gort b{display:block;font-weight:600;font-size:calc(158*var(--u));line-height:.92;letter-spacing:-.01em}.gort span{display:block;font-weight:600;font-size:calc(42*var(--u));color:var(--leise);margin-top:calc(6*var(--u))}
+.nach{left:auto;right:calc(48*var(--u));text-align:right}
+.gweg{left:calc(400*var(--u));right:calc(400*var(--u));top:calc(92*var(--u));height:calc(60*var(--u))}.gweg i{position:absolute;left:0;right:0;top:calc(-5*var(--u));height:calc(10*var(--u));border-radius:9px;background:rgba(110,117,215,.35);overflow:hidden}.gweg u{position:absolute;left:0;top:0;height:100%;background:var(--balken)}
+.gweg svg{position:absolute;top:calc(-28*var(--u));width:calc(56*var(--u));height:calc(56*var(--u));margin-left:calc(-28*var(--u));border-radius:50%;background:var(--chip);fill:var(--chiptext);padding:calc(11*var(--u))}.gweg b{position:absolute;left:0;right:0;top:calc(36*var(--u));text-align:center;font-weight:600;font-size:calc(34*var(--u));white-space:nowrap}
+.ohne .gweg i,.ohne .gweg svg{display:none}.ohne .gort b{font-size:calc(76*var(--u));line-height:1.1}
+.gbild{left:calc(50*var(--u));top:calc(318*var(--u));width:calc(1180*var(--u));height:calc(393*var(--u));will-change:transform}.gbild>*{position:absolute;inset:0;width:100%;height:100%}
+.gtext{font-family:"Helvetica Neue",Helvetica,Roboto,Arial,sans-serif;font-weight:500}.gbild .gersatz{fill:var(--chip);top:calc(-52*var(--u));height:calc(300*var(--u))}
+/* Alle Daten: Karte bleibt, hinter den Werten gedämpft, Strecke und Flugzeug rücken hoch, darunter die Werte ohne Kästen */
+.ggrund{position:absolute;inset:0;background:linear-gradient(var(--himmel) 14%,transparent 24%,transparent 42%,var(--himmel) 54%);opacity:0;transition:opacity .45s}.gort,.gflug,.gweg,#gross .huegel{transition:transform .6s cubic-bezier(.2,.9,.25,1)}
+.gort{transform-origin:0 0}.nach{transform-origin:100% 0}.gmitte>.gflug{inset:0;transform-origin:calc(640*var(--u)) calc(578*var(--u))}.gflug>.gbild{position:absolute}
+.gdaten{left:calc(56*var(--u));right:calc(56*var(--u));top:calc(440*var(--u));display:grid;grid-template-columns:repeat(4,1fr);gap:calc(24*var(--u)) calc(24*var(--u));visibility:hidden;opacity:0;transition:opacity .15s,visibility 0s .15s}
+.gdaten span{display:block;font-size:calc(26*var(--u));line-height:1.1;color:var(--grau)}.gdaten b{display:block;font-weight:600;font-size:calc(46*var(--u));line-height:1.1;margin-top:calc(4*var(--u));white-space:nowrap}
+.datenAn .ggrund{opacity:.92}.datenAn .gdaten{opacity:1;visibility:visible;transition:opacity .2s}.datenAn #gross .huegel{transform:translateY(calc(210*var(--u)))}
+.datenAn .gort{transform:translateY(calc(-8*var(--u))) scale(.66)}.datenAn .ohne .gort{transform:none}.datenAn .gweg{transform:translateY(calc(-22*var(--u)))}.datenAn .gflug{transform:translateY(calc(-164*var(--u))) scale(.8)}
+.datenAn .gpille{height:calc(100*var(--u))}.datenAn .gpille .logo{width:calc(72*var(--u));height:calc(72*var(--u));font-size:calc(26*var(--u));border-radius:50%;padding:calc(11*var(--u))}.datenAn .gz{height:calc(70*var(--u))}.datenAn .gz .gm,.datenAn .gw span:last-child{display:none}.datenAn .gpille .go{font-size:calc(32*var(--u))}
+.gpille{width:calc(614*var(--u));height:calc(176*var(--u));padding:0 calc(30*var(--u)) 0 calc(18*var(--u));display:flex;align-items:center;gap:calc(24*var(--u));white-space:nowrap}.gpille .logo{width:calc(140*var(--u));height:calc(140*var(--u));font-size:calc(48*var(--u));border-radius:calc(40*var(--u));padding:calc(14*var(--u))}.gz{flex:1;min-width:0;height:calc(132*var(--u));display:flex;flex-direction:column;justify-content:space-between}
+.gz div{display:flex;justify-content:space-between;gap:calc(20*var(--u))}.gpille .go{font-weight:600;font-size:calc(40*var(--u))}.gpille .gw.gm{color:var(--navy);font-weight:600;font-size:calc(30*var(--u))}.gpille .go span:first-child{overflow:hidden;text-overflow:ellipsis}.gpille .gw{color:var(--grau);font-size:calc(25*var(--u))}
 </style></head>
 <body>
-<div id="welt"><div class="punkt ich" id="ich"><span class="welle"></span><i></i></div></div>
+<div id="welt"><div class="punkt ich" id="ich"><svg class="ringe" viewBox="0 0 1120 1120"><circle cx="560" cy="560" r="180" opacity=".5"/><circle cx="560" cy="560" r="360" opacity=".3"/><circle cx="560" cy="560" r="550" opacity=".18"/></svg><span class="faden" id="faden"></span><span class="welle"></span><i></i></div></div>
 <div id="fern"></div>
 <div id="linie"></div>
+<div id="gross"></div>
 <div class="insel" id="a"><div class="huelle">
   <div class="pille ruhig" id="aRuhig">Gerade ruhig</div>
   <div class="pille" id="aPille"><span class="logo"></span><b class="pnr"></b><span class="pweg"></span><i class="ptyp"></i></div>
@@ -184,6 +217,7 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
     </div>
     <div class="werte"><div class="wert" data-s>Höhe<b></b></div><div class="wert" data-s>Noch<b></b></div><div class="wert" data-s>Ankunft<b></b><small>deine Zeit</small></div></div>
   </div>
+  <div class="gpille" id="aGross"><div class="logo"></div><div class="gz"><div class="go"><span></span></div><div class="gw gm"><span></span><span></span></div><div class="gw"><span></span><span></span></div></div></div>
   <div class="mehr" id="aMehr" data-fest></div>
   <div class="blatt" id="aListe"><div class="titel">Flüge</div><div class="rolle">
     <div class="ortzeile"><input class="feld" id="nummer" placeholder="Flugnummer, z. B. LH 400" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" enterkeyhint="search"><button class="knopf" id="nummerLos" type="button">Verfolgen</button></div><div id="fernTreffer"></div>
@@ -192,8 +226,8 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
   <div class="blatt" id="aEinst"><div class="titel">Einstellungen</div><div class="rolle">
     <div class="ueb">Standort</div><div class="ortzeile"><input class="feld" id="ort" placeholder="Straße, Hausnr., Ort" autocomplete="off" enterkeyhint="search"><button class="knopf" id="ortSuchen" type="button">Suchen</button><button class="knopf neben" id="ortAuto" type="button">Orten</button></div><div id="treffer"></div>
     <div class="ueb">Darstellung</div><div class="wahl" id="modus"></div>
-    <div class="ueb">Umkreis</div><div class="wahl" id="rad"></div>
-    <div class="ueb">Stockwerk</div><div class="wahl" id="alt"></div>
+    <div class="ueb">Fluganzeige</div><div class="wahl" id="ansicht"></div>
+    <div class="ueb">Umkreis</div><div class="regler" id="rad"><button type="button" aria-label="Umkreis kleiner">−</button><div class="bahn" role="slider" tabindex="0" aria-label="Umkreis"><b></b><i><u></u></i><s></s></div><button type="button" aria-label="Umkreis größer">+</button></div>
     <div class="quelle">Flugdaten: adsb.fi, adsb.lol, adsbdb.com<br>Karte: © OpenStreetMap, OpenMapTiles, OpenFreeMap<br>Version <span id="ver"></span></div>
   </div></div>
 </div></div>
@@ -214,12 +248,12 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
       <div class="fzcredit" id="fzCredit" hidden></div>
     </div>
     <div class="fzrechts">
-      <div class="fzkopf">
+      <div class="fzseite"><div class="fzkopf">
         <div><div class="fztitel" id="fzTitel"></div><div class="fzunter" id="fzUnter"></div></div>
         <button class="fzzu" id="fzZu" type="button" aria-label="Schließen">×</button>
       </div>
+      <div class="fzstatus" id="fzStatus"></div></div>
       <div class="fzgrid" id="fzGrid"></div>
-      <div class="fzstatus" id="fzStatus"></div>
     </div>
   </div>
 </div>
