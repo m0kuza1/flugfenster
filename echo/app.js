@@ -6,7 +6,7 @@ import { Gross } from './gross.js';
 
 const $ = id => document.getElementById(id), rad = d => d * Math.PI / 180;
 const q = new URLSearchParams(location.search), DEMO = q.has('demo');
-const FT = .3048, KN = .514444, HOERBAR = 60, HOER_KM = 2.6, HOER_H = 2600, HOLEN = 2000, MAX_FLIEGER = 24;
+const FT = .3048, KN = .514444, HOERBAR = 60, HOER_KM = 2.6, HOER_H = 2600, HOLEN = 2000, MAX_FLIEGER = 24, MAX_BODEN = 20;
 const POST = { method: 'POST', headers: { 'X-Flugfenster': '1' } };
 let S = { lat: 50.9413, lon: 6.9583, alt: 10, rad: 20, ort: 'Köln', modus: 'auto', ansicht: 'karte' };          // Startwert: Kölner Dom
 
@@ -27,17 +27,20 @@ const ebene = (la, lo) => ({ x: rad(lo - S.lon) * 6378137 * Math.cos(rad(S.lat))
 // ---------- Flugzeuge ----------
 const flieger = new Map(), routen = new Map();
 let schau = null;                                          // läuft gerade die Vorschau? { i, st, daten, teile }
-const wo = (p, t) => { const s = Math.min(60, (t - p.t0) / 1000), e = Math.exp(-Math.max(0, t - p.tk) / 500); return { x: p.x + p.vx * s + p.ex * e, y: p.y + p.vy * s + p.ey * e }; };
+const wo = (p, t) => { const s = Math.min(p.boden ? 9 : 60, (t - p.t0) / 1000), e = Math.exp(-Math.max(0, t - p.tk) / 500); return { x: p.x + p.vx * s + p.ex * e, y: p.y + p.vy * s + p.ey * e }; };
 function nimm(liste){
   const t = jetzt(), da = new Set();
   for (const a of liste) {
-    if (a.alt_baro === 'ground' || a.lat == null) continue;
-    const alt = typeof a.alt_geom === 'number' ? a.alt_geom : a.alt_baro; if (typeof alt !== 'number') continue;
+    if (a.lat == null) continue;
+    // Am Boden zählt nur, was rollt oder eben noch gerollt ist: sonst liegen am Flughafen hundert geparkte Flieger übereinander. Kategorie C sind Fahrzeuge
+    const boden = a.alt_baro === 'ground', alter = flieger.get(a.hex), rollt = boden && (a.gs || 0) >= 3 ? t : alter ? alter.rollt || (boden ? t : 0) : 0;
+    if (boden && (!a.t || /^(GRND|SERV|TWR)/.test(a.t) || /^C/.test(a.category || '') || t - rollt > 180000)) continue;
+    const alt = boden ? (S.alt || 0) / FT : typeof a.alt_geom === 'number' ? a.alt_geom : a.alt_baro; if (typeof alt !== 'number') continue;
     da.add(a.hex);
-    const e = ebene(a.lat, a.lon), gs = (a.gs || 0) * KN, k = rad(a.track || 0), neu = !flieger.has(a.hex);
+    const e = ebene(a.lat, a.lon), gs = (boden && (a.gs || 0) < 3 ? 0 : a.gs || 0) * KN, kurs = (boden ? a.true_heading ?? a.track : a.track) ?? (alter ? alter.kurs : 0), k = rad(a.track ?? kurs), neu = !flieger.has(a.hex);
     const p = flieger.get(a.hex) || { hex: a.hex }, vorher = neu ? null : wo(p, t);
     Object.assign(p, { x: e.x, y: e.y, vx: gs * Math.sin(k), vy: -gs * Math.cos(k), t0: t - (a.seen_pos || 0) * 1000, tk: t, ex: 0, ey: 0, gesehen: t,
-      gs, kurs: a.track || 0, h0: alt * FT, vs: (a.geom_rate || a.baro_rate || 0) * FT / 60, cs: (a.flight || '').trim(), reg: a.r || '', typ: a.t || '', desc: a.desc || '', ownOp: a.ownOp || '', year: a.year || '', kat: a.category || '' });
+      gs, boden, rollt, kurs, h0: alt * FT, vs: boden ? 0 : (a.geom_rate || a.baro_rate || 0) * FT / 60, cs: (a.flight || '').trim(), reg: a.r || '', typ: a.t || '', desc: a.desc || '', ownOp: a.ownOp || '', year: a.year || '', kat: a.category || '' });
     if (vorher) { const n = wo(p, t); p.ex = vorher.x - n.x; p.ey = vorher.y - n.y; }       // Korrektur gleitet, statt zu springen
     flieger.set(a.hex, p);
     if (p.cs.length > 2 && !routen.has(p.cs)) { routen.set(p.cs, undefined); schlange.push(p.cs); }
@@ -58,7 +61,7 @@ function lage(p, t = jetzt()){
   const pos = wo(p, t), h = Math.max(0, p.h0 + p.vs * Math.min(45, (t - p.t0) / 1000)), d = Math.hypot(pos.x, pos.y);
   const km = Math.hypot(d, h - S.alt) / 1000;
   const db = 74 + (p.vs > 2.5 && h < 3500 ? 7 : 0) + (/A4|A5/.test(p.kat) ? 3 : 0) - 20 * Math.log10(Math.max(.15, km)) - 2 * km;
-  return { ...pos, h, d, db, laut: db >= HOERBAR && km <= HOER_KM && h <= HOER_H, b: (Math.atan2(pos.x, -pos.y) * 180 / Math.PI + 360) % 360 };
+  return { ...pos, h, d, db, laut: !p.boden && db >= HOERBAR && km <= HOER_KM && h <= HOER_H, b: (Math.atan2(pos.x, -pos.y) * 180 / Math.PI + 360) % 360 };
 }
 
 // ---------- Texte ----------
@@ -99,7 +102,14 @@ function reise(p, l){
   return { rest, weg, min, ganz: abstand(r.origin.lat, r.origin.lon, r.destination.lat, r.destination.lon).d, anteil: Math.max(0, Math.min(1, weg / Math.max(1, weg + rest))) };
 }
 const dauer = m => m < 60 ? `${Math.max(1, Math.round(m))} Min` : `${Math.floor(Math.round(m) / 60)} Std ${Math.round(m) % 60} Min`;
+// Anfang oder Ende der Reise? Am Boden entscheidet, welcher Flughafen näher ist
+function amBoden(p, w){
+  const kn = p.gs / KN; if (!w) return kn > 45 ? 'Auf der Startbahn' : kn < 3 ? 'Wartet' : 'Rollt';
+  return w.weg < w.rest ? kn > 45 ? 'Startet gerade' : kn < 3 ? 'Wartet auf den Start' : 'Rollt zum Start' : kn > 45 ? 'Gerade gelandet' : 'Rollt zum Gate';
+}
+const hoehe = (p, l) => p.boden ? 'Am Boden' : z0.format(Math.round(l.h / 10) * 10) + ' m';
 function status(p, l, w){
+  if (p.boden) return amBoden(p, w);
   const auf = p.vs > 2.5, ab = p.vs < -2.5;
   if (!w) return auf ? 'Im Steigflug' : ab ? 'Im Sinkflug' : 'Im Reiseflug';
   if (l.h < 2500 && auf) return w.weg < 80000 ? 'Gerade gestartet' : 'Im Steigflug';
@@ -108,8 +118,10 @@ function status(p, l, w){
 }
 // Haltung für das große Flugzeug. Anflug = nah am Ziel und tief, bleibt es auch, wenn der Flieger kurz waagerecht fliegt. Abflug = gerade gestartet.
 function phase(p, l, w){
+  if (p.boden) { p.anflug = false; return 'boden'; }
   const nah = w ? w.rest < 22000 && l.h < 2500 : l.h < 1000 && p.vs < -2.5;
-  if (nah && p.vs < 2.5 && (p.vs < -1.5 || p.anflug)) { p.anflug = true; return 'anflug'; } p.anflug = false;
+  // Fliegt er kurz vor dem Ziel ein Stück waagerecht, bleiben die Räder draußen
+  if (nah && p.vs < 2.5 && (p.vs < -1.5 || p.anflug || w && w.rest < 16000 && w.weg > 40000)) { p.anflug = true; return 'anflug'; } p.anflug = false;
   if (p.vs > 2.5 && (w ? w.weg < 18000 && l.h < 2500 : l.h < 1800)) return 'abflug';
   return p.vs > 2.5 ? 'steigt' : p.vs < -2.5 ? 'sinkt' : 'reise';
 }
@@ -231,7 +243,7 @@ const FORM = { n: 'M0-10.8C1-10.8 1.3-9.6 1.3-8V-3L10.4 3.6V5.4L1.3 2.4 1 7.4 4 
   p: 'M0-9C1-9 1.2-8 1.2-7V-3.2H10V-.8L1.2 0 .8 6.4 3.6 7.6V9L0 8.4-3.6 9V7.6L-.8 6.4-1.2 0-10-.8V-3.2H-1.2V-7C-1.2-8-1-9 0-9Z' };
 const form = t => /^(A3[03458]|B7[4678]|MD11|A30)/.test(t) && !/^A3(18|19)/.test(t) ? 'w' : /^(AT[4-7]|DH8|C1|C2|P28|DA4|SR2)/.test(t) ? 'p' : 'n';
 function maleFlieger(liste){
-  const zeig = new Set(liste.slice(0, MAX_FLIEGER).map(x => x.p)); if (flieger.get(held)) zeig.add(flieger.get(held));
+  const zeig = new Set([...liste.filter(x => !x.p.boden).slice(0, MAX_FLIEGER), ...liste.filter(x => x.p.boden).slice(0, MAX_BODEN)].map(x => x.p)); if (flieger.get(held)) zeig.add(flieger.get(held));
   for (const p of flieger.values()) {
     if (!zeig.has(p)) { if (p.el) { p.el.remove(); p.el = null; } continue; }
     if (!p.el) {
@@ -241,12 +253,12 @@ function maleFlieger(liste){
     }
     const dreh = p.el.querySelector('.dreh'), g = Math.round(p.kurs); if (p.g !== g) { p.g = g; dreh.style.transform = `rotate(${g}deg)`; }
     setze(p.el.querySelector('b'), nummer(p));
-    p.el.classList.toggle('held', p.hex === held); p.el.classList.toggle('laut', lage(p).laut);
+    p.el.classList.toggle('held', p.hex === held); p.el.classList.toggle('laut', lage(p).laut); p.el.classList.toggle('amBoden', !!p.boden);
   }
   // Schilder nur dort, wo Platz ist
   const c = kam.ziel(), k = Math.exp(c.lk), belegt = [];
   const reihe = [...zeig].map(p => ({ p, l: lage(p) })).sort((a, b) => (b.p.hex === held) - (a.p.hex === held) || a.l.d - b.l.d);
-  for (const { p, l } of reihe) { const x = l.x * k, y = l.y * k, eng = belegt.some(b => Math.abs(b.x - x) < 130 * u && Math.abs(b.y - y) < 74 * u); p.el.classList.toggle('eng', eng); belegt.push({ x, y }); }
+  for (const { p, l } of reihe) { if (p.boden && p.hex !== held) continue; const x = l.x * k, y = l.y * k, eng = belegt.some(b => Math.abs(b.x - x) < 130 * u && Math.abs(b.y - y) < 74 * u); p.el.classList.toggle('eng', eng); belegt.push({ x, y }); }
 }
 
 // ---------- Inseln ----------
@@ -335,9 +347,9 @@ function fuelle(){
   [0, 1].forEach(i => { setze(c.children[i], a[i]); setze(o.children[i], r ? stadt(i ? r.destination : r.origin) : i ? '' : ohneRoute(p)); });
   const st = status(p, l, w), symArt = (p.vs < -2.5 || st.startsWith('Landet gleich') || st === 'Im Sinkflug') ? 'landung' : (p.vs > 2.5 || st === 'Gerade gestartet' || st === 'Im Steigflug') ? 'start' : 'reise', im = $('lageSym');
   if (im._s !== symArt) { im._s = symArt; im.innerHTML = LAGE_SVG[symArt]; } setze(K.querySelector('.lage span'), st); K.querySelector('.hoer').hidden = !l.laut;
-  wert($('wH'), z0.format(Math.round(l.h / 10) * 10) + ' m', 8); wert($('wE'), km(l.d), 8); wert($('wR'), RICHT[Math.round(l.b / 45) % 8], 7);
-  const an = w && w.min != null ? new Date(Date.now() + w.min * 60000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr' : '–';
-  const m = [['Tempo', z0.format(p.gs * 3.6) + ' km/h'], ['Steigrate', (p.vs > .5 ? '+' : '') + z1.format(Math.abs(p.vs) < .5 ? 0 : p.vs) + ' m/s'], ['Noch in der Luft', w && w.min != null ? dauer(w.min) : '–'], ['Ankunft, deine Zeit', an],
+  wert($('wH'), p.boden ? 'Boden' : hoehe(p, l), 8); wert($('wE'), km(l.d), 8); wert($('wR'), RICHT[Math.round(l.b / 45) % 8], 7);
+  const an = w && w.min != null && !p.boden ? new Date(Date.now() + w.min * 60000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr' : '–';
+  const m = [['Tempo', z0.format(p.gs * 3.6) + ' km/h'], ['Steigrate', (p.vs > .5 ? '+' : '') + z1.format(Math.abs(p.vs) < .5 ? 0 : p.vs) + ' m/s'], ['Noch in der Luft', w && w.min != null && !p.boden ? dauer(w.min) : '–'], ['Ankunft, deine Zeit', an],
     ['Strecke', w ? km(w.ganz) : '–'], ['Noch', w ? km(w.rest) : '–'], ['Airline', r && r.airline || '–'], ['Kennzeichen', p.reg || '–']];
   if (!A.mehr.children.length) A.mehr.innerHTML = m.map(x => `<div class="wert" data-s>${x[0]}<b></b></div>`).join('');
   m.forEach((x, i) => wert(A.mehr.children[i].lastChild, x[1], 10));
@@ -346,28 +358,28 @@ const gross = new Gross($('gross'), t => FORM[form(t || '')], () => { if (istGro
 function fuelleGross(seite){
   const p = flieger.get(held); if (!p) return; const l = lage(p), r = route(p), w = reise(p, l), K = A.gross, name = typName(p) || 'Flugzeug';
   const al = gross.daten.airlines[p.cs.slice(0, 3)], airline = al && al.name || r && r.airline || (p.ownOp ? formatDesc(p.ownOp) : 'Privat'), kurz = typKurz(p) || 'Flugzeug';
-  gross.zeige({ p, l, name, von: r ? [code(r.origin), stadt(r.origin)] : [airline.slice(0, 18), ohneRoute(p)], nach: r ? [code(r.destination), stadt(r.destination)] : [kurz, ''], anteil: w ? w.anteil : null, status: r ? status(p, l, w) : '', phase: phase(p, l, w), werte: [
-    ['Entfernung', km(l.d)], ['Höhe', z0.format(Math.round(l.h / 10) * 10) + ' m'], ['Tempo', z0.format(p.gs * 3.6) + ' km/h'], [p.vs < -.5 ? 'Sinkt' : 'Steigt', (Math.abs(p.vs) < .5 ? '0' : z1.format(Math.abs(p.vs))) + ' m/s'],
-    ['Ankunft, deine Zeit', w && w.min != null ? uhr(w.min) : ''], ['Noch', w ? km(w.rest) : ''], ['Strecke', w ? km(w.ganz) : ''], ['Zu sehen im', RICHT[Math.round(l.b / 45) % 8]]].filter(x => x[1]) }, seite);
+  gross.zeige({ p, l, name, von: r ? [code(r.origin), stadt(r.origin)] : [airline.slice(0, 18), ohneRoute(p)], nach: r ? [code(r.destination), stadt(r.destination)] : [kurz, ''], anteil: w ? w.anteil : null, status: r || p.boden ? status(p, l, w) : '', phase: phase(p, l, w), werte: [
+    ['Entfernung', km(l.d)], ['Höhe', hoehe(p, l)], ['Tempo', z0.format(p.gs * 3.6) + ' km/h'], [p.vs < -.5 ? 'Sinkt' : 'Steigt', p.boden ? '' : (Math.abs(p.vs) < .5 ? '0' : z1.format(Math.abs(p.vs))) + ' m/s'],
+    ['Ankunft, deine Zeit', w && w.min != null && !p.boden ? uhr(w.min) : ''], ['Noch', w ? km(w.rest) : ''], ['Strecke', w ? km(w.ganz) : ''], ['Zu sehen im', RICHT[Math.round(l.b / 45) % 8]]].filter(x => x[1]) }, seite);
   const f = $('faden'); f.style.width = (l.d * Math.exp(kam.ziel().lk)).toFixed(1) + 'px'; f.style.transform = `rotate(${(l.b - 90).toFixed(1)}deg)`;
   logo(K.children[0], p); const [o, n, m] = K.children[1].children;
-  setze(o.children[0], r ? airline : nummer(p)); setze(n.children[0], km(l.d) + ' entfernt'); setze(n.children[1], z0.format(Math.round(l.h / 10) * 10) + ' m');
+  setze(o.children[0], r ? airline : nummer(p)); setze(n.children[0], km(l.d) + ' entfernt'); setze(n.children[1], hoehe(p, l));
   setze(m.children[0], r ? `${kurz} · ${nummer(p)}` : p.reg); setze(m.children[1], z0.format(p.gs * 3.6) + ' km/h');
 }
 function fuelleListe(){
-  const liste = sichtbar(); setze($('zahl'), String(liste.length)); $('zahl').hidden = !liste.length;
+  const liste = sichtbar(); const oben = liste.filter(x => !x.p.boden).length; setze($('zahl'), String(oben)); $('zahl').hidden = !oben;
   if (zustand !== 'liste') return;
   const box = $('zeilen');
   while (box.children.length > liste.length) box.lastChild.remove();
   liste.forEach(({ p, l }, i) => {
     let z = box.children[i]; if (!z) { z = document.createElement('button'); z.className = 'zeile'; z.innerHTML = '<div class="logo"></div><div><span></span><small></small></div><div class="rechts"><span></span><small></small></div>'; box.append(z); }
     const r = route(p); z.dataset.hex = p.hex; z.classList.toggle('held', p.hex === held); logo(z.firstChild, p);
-    setze(z.children[1].firstChild, nummer(p)); setze(z.children[1].lastChild, r ? `${stadt(r.origin)} → ${stadt(r.destination)}` : ohneRoute(p)); setze(z.lastChild.firstChild, km(l.d)); setze(z.lastChild.lastChild, typKurz(p));
+    setze(z.children[1].firstChild, nummer(p)); setze(z.children[1].lastChild, r ? `${stadt(r.origin)} → ${stadt(r.destination)}` : ohneRoute(p)); setze(z.lastChild.firstChild, p.boden ? amBoden(p, reise(p, l)) : km(l.d)); setze(z.lastChild.lastChild, typKurz(p));
   });
 }
 
 // ---------- Wer ist dran? ----------
-const sichtbar = () => [...flieger.values()].map(p => ({ p, l: lage(p) })).filter(x => schau || x.l.d <= S.rad * 1000).sort((a, b) => a.l.d - b.l.d);
+const sichtbar = () => [...flieger.values()].map(p => ({ p, l: lage(p) })).filter(x => schau || x.l.d <= S.rad * 1000).sort((a, b) => !!a.p.boden - !!b.p.boden || a.l.d - b.l.d);      // erst was fliegt, dann was rollt
 function waehle(hex, vonHand, seite = 0){
   if (vonHand) { gewaehlt = Date.now(); frei = 0; }
   if (held === hex && hex) { if (vonHand) folge(true); return; }
@@ -395,7 +407,7 @@ function entscheide(){
   const laut = liste.filter(x => x.l.laut).sort((a, b) => b.l.db - a.l.db)[0], best = laut || liste[0];
   if (!best) { if (held) waehle(null); else if (['karte', 'mehr', 'pille', 'gross', 'daten'].includes(zustand)) zeigeA('ruhig'); return liste; }
   // Nur wechseln, wenn es deutlich ist, sonst springt die Anzeige zwischen zwei Fliegern hin und her
-  const wechsel = !jetzig || (best.p !== jetzig.p && (laut ? !jetzig.l.laut || best.l.db > jetzig.l.db + 3 : best.l.d < jetzig.l.d * .75));
+  const wechsel = !jetzig || (best.p !== jetzig.p && (jetzig.p.boden && !best.p.boden || laut ? !jetzig.l.laut || best.l.db > jetzig.l.db + 3 : best.l.d < jetzig.l.d * .75));
   if (wechsel) waehle(best.p.hex);
   return liste;
 }

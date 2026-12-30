@@ -105,7 +105,7 @@ def fetch_aircraft(lat, lon, dist):
 
 def schlank(data):
     keep = ("hex", "flight", "r", "t", "desc", "ownOp", "year", "alt_baro", "alt_geom", "gs", "track",
-            "baro_rate", "geom_rate", "lat", "lon", "seen_pos", "category", "squawk")
+            "baro_rate", "geom_rate", "lat", "lon", "seen_pos", "category", "squawk", "true_heading")
     out = []
     for a in data.get("ac") or []:
         if a.get("lat") is None or a.get("lon") is None:

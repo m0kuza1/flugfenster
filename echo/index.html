@@ -39,6 +39,8 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 .flieger .dreh{position:absolute}
 .flieger b{position:absolute;top:calc(28*var(--u));transform:translateX(-50%);white-space:nowrap;font-weight:600;font-size:calc(20*var(--u));background:var(--flaeche);border-radius:99px;padding:calc(4*var(--u)) calc(12*var(--u))}
 .flieger.eng b{display:none}
+/* Rollt am Boden: kleiner, ohne Spur und Schild */
+.flieger.amBoden{z-index:1}.flieger.amBoden .gross{transform:scale(.52)}.flieger.amBoden .spur,.flieger.amBoden:not(.held) b{display:none}.flieger.amBoden.held{z-index:4}.flieger.amBoden.held .gross{transform:scale(1)}
 .flieger .gross{transition:transform .45s cubic-bezier(.3,1.5,.5,1)}
 .flieger.held .gross{transform:scale(1.55)}.flieger.held svg{fill:var(--blau)}.flieger.held b{display:block;top:calc(44*var(--u));background:var(--chip);color:var(--chiptext);font-size:calc(24*var(--u))}
 .flieger .welle{display:none;animation-duration:1.8s}.flieger.laut .welle{display:block}.flieger.laut .welle+.welle{animation-delay:.9s}
@@ -116,7 +118,7 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 .zeile{background:var(--flaeche);margin-bottom:calc(10*var(--u))}.zeile.held{box-shadow:inset 0 0 0 calc(4*var(--u)) var(--blau)}.zeile:active{background:var(--lav)}
 .zeile .logo{width:calc(62*var(--u));height:calc(62*var(--u));font-size:calc(22*var(--u))}
 .zeile small{display:block;font-weight:500;font-size:calc(24*var(--u));color:var(--grau);margin-top:calc(4*var(--u));max-width:calc(330*var(--u));overflow:hidden;text-overflow:ellipsis}
-.zeile .rechts{margin-left:auto;text-align:right}.zeile .rechts small{color:var(--blau);font-weight:600}
+.zeile .rechts{margin-left:auto;text-align:right}.zeile .rechts small{color:var(--blau);font-weight:600;display:block;max-width:calc(230*var(--u));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:auto}
 .feld{flex:1;min-width:0;height:calc(80*var(--u));border-radius:calc(24*var(--u));background:var(--flaeche);padding:0 calc(22*var(--u));font-size:calc(26*var(--u))}
 .ortzeile{display:flex;gap:calc(10*var(--u));margin:calc(10*var(--u)) 0}
 .knopf{flex:none;height:calc(80*var(--u));padding:0 calc(22*var(--u));border-radius:calc(24*var(--u));background:var(--chip);color:var(--chiptext);font-weight:600;font-size:calc(24*var(--u));display:grid;place-items:center;white-space:nowrap}
@@ -209,9 +211,12 @@ div.treffer{opacity:.75}#fernTreffer .breit{margin:0 0 calc(14*var(--u))}#nahUeb
 .rad,.klappe{position:absolute;overflow:visible}.rad img,.klappe img{position:absolute;inset:0;width:100%;height:100%;display:block}
 /* Bugrad schwenkt um sein Gelenk nach vorn, die Haupträder klappen zur Mitte weg: von der Seite werden sie dabei kürzer */
 .rad img{transform:translateY(var(--hub)) var(--zu);transform-origin:var(--gx) var(--gy);visibility:hidden;transition:transform 1.7s cubic-bezier(.45,0,.5,1),visibility 0s 1.7s}.rad-vorn{clip-path:inset(0 -400% -100% -400%)}.radRaus .rad img{transform:translateY(0) var(--auf);visibility:visible;transition:transform 2.1s cubic-bezier(.35,0,.25,1.08),visibility 0s}.radRaus .rad-bug img{transition-delay:.35s,0s}
-.klappe img{transform:skewY(var(--w)) scaleY(0) skewY(calc(-1*var(--w)));transform-origin:0 var(--o);visibility:hidden;transition:transform 1.6s cubic-bezier(.45,0,.35,1),visibility 0s 1.6s}.klappenRaus .klappe img{transform:skewY(var(--w)) scaleY(1) skewY(calc(-1*var(--w)));visibility:visible;transition:transform 2.4s cubic-bezier(.45,0,.35,1),visibility 0s}
+.klappe img{transform:skewY(var(--w)) scaleY(0) skewY(calc(-1*var(--w)));transform-origin:0 var(--o);visibility:hidden;transition:transform 1.6s cubic-bezier(.45,0,.35,1),visibility 0s 1.6s}.klappenRaus .klappe img{transform:skewY(var(--w)) scaleY(1) skewY(calc(-1*var(--w)));visibility:visible;transition:transform 2.4s cubic-bezier(.45,0,.35,1),visibility 0s}/* Beim Start stehen die Klappen nur ein Stück draußen, voll erst zur Landung */.abflug.klappenRaus .klappe img{transform:skewY(var(--w)) scaleY(.5) skewY(calc(-1*var(--w)))}
 .licht{position:absolute;width:calc(46*var(--u));height:calc(46*var(--u));margin:calc(-23*var(--u));border-radius:50%;opacity:0;background:radial-gradient(circle,#fff 0 7%,var(--l) 14%,transparent 62%)}.grossAn .blitz{--l:rgba(255,255,255,.75);animation:gblitz 1.5s linear infinite}.grossAn .rot{--l:rgba(255,40,40,.8);animation:grot 1.5s linear .7s infinite}
 .gruen{--l:rgba(60,255,150,.7);opacity:.75;transform:scale(.5)}.schein{--l:rgba(255,248,220,.55);transform:scale(1.35);transition:opacity .25s}.radRaus .schein{opacity:.9;transition:opacity .9s 1.6s}
+/* Propeller: verschwommene Scheibe, schräg gesehen. Dreht nur per transform */
+.prop>*{position:absolute}.prop .pblatt{display:none}.dreher i{position:absolute;inset:0;background:var(--p) 0 0/100% 100%}.nachts .dreher i{background-image:var(--pn)}.grossAn .dreher i{animation:gprop .8s linear infinite}@keyframes gprop{to{transform:rotate(360deg)}}
+.steht .prop .pblatt{display:block}.steht .dreher{display:none}.nachts .pblatt,.nachts .pnabe{filter:url(#nachtlicht)}
 /* Nacht: Flieger dunkel, Fenster warm, Leitwerk und Rumpf von den eigenen Lampen angestrahlt, Bauch bleibt dunkler, Blitzer strahlen weiter */
 .fenster{position:absolute;width:100%;height:100%;display:none}.nachts .fenster{display:block}.nachts .gbau>img,.nachts .unten,.nachts .oben,.nachts .gtext{filter:url(#nachtlicht)}.gbau>.logolicht{display:none}.nachts .gbau>.logolicht:not([hidden]){display:block;filter:none;-webkit-mask:radial-gradient(17% 46% at 9% 27%,#000 45%,transparent),radial-gradient(40% 17% at 66% 53%,rgba(0,0,0,.42) 30%,transparent),radial-gradient(26% 13% at 30% 56%,rgba(0,0,0,.34) 25%,transparent);mask:radial-gradient(17% 46% at 9% 27%,#000 45%,transparent),radial-gradient(40% 17% at 66% 53%,rgba(0,0,0,.62) 30%,transparent),radial-gradient(26% 13% at 30% 56%,rgba(0,0,0,.5) 25%,transparent)}.nachts .blitz,.nachts .rot{width:calc(76*var(--u));height:calc(76*var(--u));margin:calc(-38*var(--u))}.nachts .gruen{opacity:1;transform:scale(.7)}.nachts .schein{transform:scale(1.9)}
 @keyframes gblitz{0%,3%{opacity:1}5%,9%{opacity:0}11%,14%{opacity:1}17%,100%{opacity:0}}@keyframes grot{0%{opacity:0}4%,12%{opacity:1}26%,100%{opacity:0}}
