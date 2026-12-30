@@ -185,19 +185,36 @@ def route_hexdb(cs):
     return [{"origin": a, "destination": b} for a, b in zip(hs, hs[1:])]
 
 
+def route_vrs(cs):
+    """Von Freiwilligen gepflegte Strecken (adsb.lol), kennt auch viele asiatische Airlines."""
+    try:
+        d = get_json(f"https://vrs-standing-data.adsb.lol/routes/{cs[:2]}/{cs}.json", timeout=6)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return []
+        raise
+    hs = [{"iata": a.get("iata") or None, "icao": a["icao"], "name": a.get("name") or "", "country": a.get("countryiso2"),
+           "city": STADT.get(a.get("iata")) or a.get("location") or a.get("name") or "", "lat": a["lat"], "lon": a["lon"]}
+          for a in (d.get("_airports") or [])[:5]]
+    return [{"origin": a, "destination": b} for a, b in zip(hs, hs[1:])]
+
+
 def fetch_route(cs):
-    """Beide Quellen fragen. Welche Strecke stimmt, entscheidet die Anzeige nach Ort, Richtung und Höhe (strecke.js)."""
+    """Drei Quellen fragen. Welche Strecke stimmt, entscheidet die Anzeige nach Ort, Richtung und Höhe (strecke.js)."""
     haupt, mehr, gestoert = None, [], 0
     try:
         haupt = route_adsbdb(cs)
     except Exception:
         gestoert += 1
     icao = (haupt or {}).get("icao") or cs
-    try:
-        mehr = route_hexdb(icao) if re.match(r"[A-Z]{3}[0-9]", icao) else []
-    except Exception:
-        gestoert += 1
-    if gestoert == 2:
+    if re.match(r"[A-Z]{3}[0-9]", icao):
+        with ThreadPoolExecutor(2) as ex:
+            for a in [ex.submit(route_hexdb, icao), ex.submit(route_vrs, icao)]:
+                try:
+                    mehr += a.result()
+                except Exception:
+                    gestoert += 1
+    if gestoert == 3:
         raise RuntimeError("Streckendaten nicht erreichbar")
     if not haupt and not mehr:
         return {"cs": cs, "found": False}, 120 if gestoert else MISS_TTL
@@ -209,7 +226,12 @@ def fetch_route(cs):
         except Exception:
             pass
     gleich = {(haupt["origin"]["icao"], haupt["destination"]["icao"])}
-    haupt["andere"] = [r for r in mehr if (r["origin"]["icao"], r["destination"]["icao"]) not in gleich]
+    haupt["andere"] = []
+    for r in mehr:
+        k = (r["origin"]["icao"], r["destination"]["icao"])
+        if k not in gleich:
+            gleich.add(k)
+            haupt["andere"].append(r)
     return {"cs": cs, "found": True, **haupt}, 600 if gestoert else None
 
 

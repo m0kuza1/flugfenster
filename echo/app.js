@@ -40,7 +40,7 @@ function nimm(liste){
       gs, kurs: a.track || 0, h0: alt * FT, vs: (a.geom_rate || a.baro_rate || 0) * FT / 60, cs: (a.flight || '').trim(), reg: a.r || '', typ: a.t || '', desc: a.desc || '', ownOp: a.ownOp || '', year: a.year || '', kat: a.category || '' });
     if (vorher) { const n = wo(p, t); p.ex = vorher.x - n.x; p.ey = vorher.y - n.y; }       // Korrektur gleitet, statt zu springen
     flieger.set(a.hex, p);
-    if (p.cs.length > 2 && !routen.has(p.cs)) { routen.set(p.cs, null); schlange.push(p.cs); }
+    if (p.cs.length > 2 && !routen.has(p.cs)) { routen.set(p.cs, undefined); schlange.push(p.cs); }
   }
   for (const [h, p] of flieger) if (!da.has(h) && t - p.gesehen > 40000) { if (p.el) p.el.remove(); flieger.delete(h); }
   if (routen.size > 800) for (const k of [...routen.keys()].slice(0, 400)) if (![...flieger.values()].some(p => p.cs === k)) routen.delete(k);
@@ -48,7 +48,7 @@ function nimm(liste){
 }
 const schlange = []; let laufend = 0;
 function pumpe(){
-  while (laufend < 2 && schlange.length) {
+  while (laufend < 3 && schlange.length) {
     const cs = schlange.shift(); laufend++;
     (DEMO && DEMOROUTEN[cs] ? Promise.resolve(DEMOROUTEN[cs]) : fetch('/api/route?cs=' + encodeURIComponent(cs)).then(r => { if (!r.ok) throw 0; return r.json(); }))
       .then(j => routen.set(cs, j.found ? j : null)).catch(() => setTimeout(() => routen.delete(cs), 60000)).finally(() => { laufend--; pumpe(); });
@@ -74,6 +74,8 @@ function route(p){
   const e = wo(p, p.tk), ort = { lat: S.lat - e.y / 111320, lon: S.lon + e.x / (111320 * Math.cos(rad(S.lat))), h: p.h0, kurs: p.kurs };
   const gut = besteRoute(roh, ort, p.rroh === roh ? p.rgut : null); Object.assign(p, { rzeit: p.tk, rroh: roh, rgut: gut }); return gut;
 }
+// undefined heißt: noch keine Antwort
+const ohneRoute = p => routen.has(p.cs) && routen.get(p.cs) === undefined ? 'Route wird gesucht' : 'Route unbekannt';
 // Flugzeugtyp ausgeschrieben und kurz (A320, 737-800, CRJ900)
 function formatDesc(s){
   if (!s) return '';
@@ -330,7 +332,7 @@ function fuelle(){
   setze(K.querySelector('.sub'), typName(p) || p.reg || 'Flugzeug-Infos');
   const c = K.querySelector('.codes'), o = K.querySelector('.orte'), a = r ? [code(r.origin), code(r.destination)] : [typName(p) || 'Unbekannt', ''];
   c.className = 'codes' + (!r ? ' ohne' : a.join('').length > 6 ? ' lang' : '');
-  [0, 1].forEach(i => { setze(c.children[i], a[i]); setze(o.children[i], r ? stadt(i ? r.destination : r.origin) : i ? '' : 'Route unbekannt'); });
+  [0, 1].forEach(i => { setze(c.children[i], a[i]); setze(o.children[i], r ? stadt(i ? r.destination : r.origin) : i ? '' : ohneRoute(p)); });
   const st = status(p, l, w), symArt = (p.vs < -2.5 || st.startsWith('Landet gleich') || st === 'Im Sinkflug') ? 'landung' : (p.vs > 2.5 || st === 'Gerade gestartet' || st === 'Im Steigflug') ? 'start' : 'reise', im = $('lageSym');
   if (im._s !== symArt) { im._s = symArt; im.innerHTML = LAGE_SVG[symArt]; } setze(K.querySelector('.lage span'), st); K.querySelector('.hoer').hidden = !l.laut;
   wert($('wH'), z0.format(Math.round(l.h / 10) * 10) + ' m', 8); wert($('wE'), km(l.d), 8); wert($('wR'), RICHT[Math.round(l.b / 45) % 8], 7);
@@ -344,7 +346,7 @@ const gross = new Gross($('gross'), t => FORM[form(t || '')], () => { if (istGro
 function fuelleGross(seite){
   const p = flieger.get(held); if (!p) return; const l = lage(p), r = route(p), w = reise(p, l), K = A.gross, name = typName(p) || 'Flugzeug';
   const al = gross.daten.airlines[p.cs.slice(0, 3)], airline = al && al.name || r && r.airline || (p.ownOp ? formatDesc(p.ownOp) : 'Privat'), kurz = typKurz(p) || 'Flugzeug';
-  gross.zeige({ p, l, name, von: r ? [code(r.origin), stadt(r.origin)] : [airline.slice(0, 18), 'Route unbekannt'], nach: r ? [code(r.destination), stadt(r.destination)] : [kurz, ''], anteil: w ? w.anteil : null, status: r ? status(p, l, w) : '', phase: phase(p, l, w), werte: [
+  gross.zeige({ p, l, name, von: r ? [code(r.origin), stadt(r.origin)] : [airline.slice(0, 18), ohneRoute(p)], nach: r ? [code(r.destination), stadt(r.destination)] : [kurz, ''], anteil: w ? w.anteil : null, status: r ? status(p, l, w) : '', phase: phase(p, l, w), werte: [
     ['Entfernung', km(l.d)], ['Höhe', z0.format(Math.round(l.h / 10) * 10) + ' m'], ['Tempo', z0.format(p.gs * 3.6) + ' km/h'], [p.vs < -.5 ? 'Sinkt' : 'Steigt', (Math.abs(p.vs) < .5 ? '0' : z1.format(Math.abs(p.vs))) + ' m/s'],
     ['Ankunft, deine Zeit', w && w.min != null ? uhr(w.min) : ''], ['Noch', w ? km(w.rest) : ''], ['Strecke', w ? km(w.ganz) : ''], ['Zu sehen im', RICHT[Math.round(l.b / 45) % 8]]].filter(x => x[1]) }, seite);
   const f = $('faden'); f.style.width = (l.d * Math.exp(kam.ziel().lk)).toFixed(1) + 'px'; f.style.transform = `rotate(${(l.b - 90).toFixed(1)}deg)`;
@@ -360,7 +362,7 @@ function fuelleListe(){
   liste.forEach(({ p, l }, i) => {
     let z = box.children[i]; if (!z) { z = document.createElement('button'); z.className = 'zeile'; z.innerHTML = '<div class="logo"></div><div><span></span><small></small></div><div class="rechts"><span></span><small></small></div>'; box.append(z); }
     const r = route(p); z.dataset.hex = p.hex; z.classList.toggle('held', p.hex === held); logo(z.firstChild, p);
-    setze(z.children[1].firstChild, nummer(p)); setze(z.children[1].lastChild, r ? `${stadt(r.origin)} → ${stadt(r.destination)}` : 'Route unbekannt'); setze(z.lastChild.firstChild, km(l.d)); setze(z.lastChild.lastChild, typKurz(p));
+    setze(z.children[1].firstChild, nummer(p)); setze(z.children[1].lastChild, r ? `${stadt(r.origin)} → ${stadt(r.destination)}` : ohneRoute(p)); setze(z.lastChild.firstChild, km(l.d)); setze(z.lastChild.lastChild, typKurz(p));
   });
 }
 
