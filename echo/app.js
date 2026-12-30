@@ -106,7 +106,7 @@ function status(p, l, w){
 function phase(p, l, w){
   const nah = w ? w.rest < 22000 && l.h < 2500 : l.h < 1000 && p.vs < -2.5;
   if (nah && p.vs < 2.5 && (p.vs < -1.5 || p.anflug)) { p.anflug = true; return 'anflug'; } p.anflug = false;
-  if (p.vs > 2.5 && (w ? w.weg < 18000 && l.h < 2500 : l.h < 900)) return 'abflug';
+  if (p.vs > 2.5 && (w ? w.weg < 18000 && l.h < 2500 : l.h < 1800)) return 'abflug';
   return p.vs > 2.5 ? 'steigt' : p.vs < -2.5 ? 'sinkt' : 'reise';
 }
 const setze = (el, t) => { if (el.textContent !== t) el.textContent = t; };

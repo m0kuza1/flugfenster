@@ -61,9 +61,9 @@ export class Gross {
   setzePhase(ph, warte){
     if (ph === this.phase && !warte) return; this.phase = ph; const c = this.el.classList; clearTimeout(this.w1); clearTimeout(this.w2);
     for (const n of ['steigt', 'sinkt', 'anflug', 'abflug']) c.toggle(n, ph === n);
-    // Start: kommt mit allem draußen herein, dann erst Fahrwerk rein, dann Klappen
+    // Start: Fahrwerk und Klappen fahren schon beim Hereinfliegen ein. Steht er im Bild, ist alles drin
     if (ph === 'abflug') { if (warte) { c.add('sofort', 'klappenRaus', 'radRaus'); this.el.offsetWidth; c.remove('sofort'); }
-      this.w1 = setTimeout(() => c.remove('radRaus'), (warte || 0) + 700); this.w2 = setTimeout(() => c.remove('klappenRaus'), (warte || 0) + 2300); return; }
+      const kurz = warte < 4000; this.w1 = setTimeout(() => c.remove('radRaus'), (warte || 0) * (kurz ? .1 : .17)); this.w2 = setTimeout(() => c.remove('klappenRaus'), (warte || 0) * (kurz ? .22 : .36)); return; }
     const an = ph === 'anflug'; if (!an) { c.remove('klappenRaus', 'radRaus'); return; }
     this.w1 = setTimeout(() => c.add('klappenRaus'), warte || 0); this.w2 = setTimeout(() => c.add('radRaus'), (warte || 0) + 1500);
   }
@@ -73,8 +73,8 @@ export class Gross {
     const rein = () => { if (nr !== this.nr) return;
       e.img.hidden = !k; e.text.style.display = k ? '' : 'none'; e.ersatz.toggleAttribute('hidden', !!k); this.stelle(k); this.setzeTeile(k); e.text.innerHTML = k ? this.beschrifte(p, k, name) : ''; if (!k) e.ersatz.firstChild.setAttribute('d', this.form(p.typ));
       // Kommt immer mit der Nase voran von links, bremst ab und federt kurz nach
-      if (neu) { const c = this.el.classList, d = seite ? 1500 : 2800; c.remove('klappenRaus', 'radRaus');
-        box.animate([{ transform: `translate(${-1300 * u}px,${70 * u}px) rotate(-5deg) scale(.86)`, opacity: 1, easing: 'cubic-bezier(.22,.5,.3,1)' }, { transform: `translate(${16 * u}px,${-5 * u}px) rotate(-.7deg) scale(1.004)`, offset: .76, easing: 'cubic-bezier(.45,0,.4,1)' }, { transform: 'none', opacity: 1 }], { duration: d, fill: 'both' }); this.setzePhase(this.soll, d - 150);
+      if (neu) { const c = this.el.classList, los = this.soll === 'abflug', d = los ? (seite ? 3000 : 4800) : seite ? 1500 : 2800; c.remove('klappenRaus', 'radRaus');
+        box.animate([{ transform: `translate(${-1300 * u}px,${70 * u}px) rotate(-5deg) scale(.86)`, opacity: 1, easing: 'cubic-bezier(.22,.5,.3,1)' }, { transform: `translate(${16 * u}px,${-5 * u}px) rotate(-.7deg) scale(1.004)`, offset: .76, easing: 'cubic-bezier(.45,0,.4,1)' }, { transform: 'none', opacity: 1 }], { duration: d, fill: 'both' }); this.setzePhase(this.soll, los ? d : d - 150);
       } else { box.getAnimations().forEach(a => a.cancel()); if (this.soll === 'anflug') this.setzePhase(this.soll, 300); }
     };
     const lade = () => { if (nr !== this.nr) return; if (!k) return rein(); const b = new Image(); b.onload = () => { if (nr === this.nr) { e.img.src = b.src; (e.img.decode ? e.img.decode() : Promise.resolve()).catch(() => {}).then(rein); } }; b.onerror = () => { if (nr === this.nr) { delete this.daten.bilder[k]; this.k = null; } }; b.src = 'flieger/' + k + '.webp'; };
