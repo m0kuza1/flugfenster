@@ -180,7 +180,11 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 #aFern .werte{grid-template-columns:repeat(3,minmax(0,1fr))}#aFern .fsub{font-size:calc(24*var(--u))}
 .wert small{font-weight:500;font-size:calc(19*var(--u));text-transform:none;letter-spacing:0;color:var(--grau);margin-top:calc(-6*var(--u))}
 #nummer{text-transform:uppercase}#nummer::placeholder{text-transform:none}
-#fernZeile{box-shadow:inset 0 0 0 calc(4*var(--u)) var(--balken)}
+.fzeile{display:flex;align-items:center;gap:calc(10*var(--u));margin-bottom:calc(10*var(--u))}.fzeile .zeile{flex:1;min-width:0;margin:0}.fzeile .zeile>div:nth-child(2){min-width:0}.fzeile .fzzu{width:calc(66*var(--u));height:calc(66*var(--u))}
+.live{display:inline-flex;align-items:center;gap:calc(9*var(--u));font-size:calc(24*var(--u));font-weight:700;color:var(--grau)}.live::before,.funkt::after{content:'';display:inline-block;width:calc(13*var(--u));height:calc(13*var(--u));border-radius:50%;background:currentColor}.live.an{color:#1f9d55}[data-m=dunkel] .live.an{color:#4fd98a}.live.boden{color:#b77400}[data-m=dunkel] .live.boden{color:#f3b84b}
+.funkt::after{background:#2fbf71;margin-left:calc(10*var(--u));vertical-align:middle}.live.an::before,.funkt::after{animation:funkt 2s ease-in-out infinite}@keyframes funkt{50%{opacity:.35}}
+div.treffer{opacity:.75}#fernTreffer .breit{margin:0 0 calc(14*var(--u))}#nahUeb{display:none}#fernTreffer:not(:empty)~#nahUeb,#fernBox:not([hidden])~#nahUeb{display:block;padding-bottom:calc(10*var(--u))}
+#fernBox .ueb{padding-bottom:calc(10*var(--u))}#fernBox .ueb:first-child{padding-top:calc(8*var(--u))}
 #gross{position:fixed;inset:0;z-index:4;overflow:hidden;opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s .4s;
   --himmel:#F3F3FA;--h3a:#7A82E0;--h3b:#5058B4;--h4a:#5D65C4;--h4b:#3E45A8;--leise:#4A5088}
 [data-m=dunkel] #gross{--himmel:#171A28;--h3a:#3E45A8;--h3b:#23284F;--h4a:#2A3068;--h4b:#191C2E;--leise:#C9CCF8}
@@ -200,6 +204,7 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 .gtext{font-family:"Helvetica Neue",Helvetica,Roboto,Arial,sans-serif;font-weight:500}.gbild .gersatz{fill:var(--chip);top:calc(-52*var(--u));height:calc(300*var(--u))}
 /* Leben im Bild: Haltung je Flugphase, sanftes Schweben, Lichter, vorbeiziehende Wolken. Nur transform und opacity, damit es auf dem Echo flüssig bleibt */
 .gneig{transition:transform 2.6s cubic-bezier(.4,0,.2,1);transform-origin:52% 60%}.steigt .gneig{transform:rotate(-2.6deg)}.sinkt .gneig{transform:rotate(1.1deg)}.anflug .gneig{transform:rotate(-1.8deg)}.abflug .gneig{transform:rotate(-3.6deg)}.abflug.mitRad.radRaus .gneig{transform:translateY(calc(var(--heb)*var(--u))) rotate(-3.6deg) scale(var(--klein))}.sofort .rad img,.sofort .klappe img,.sofort .gneig,.sofort .schein{transition:none!important}.anflug.mitRad .gneig{transform:translateY(calc(var(--heb)*var(--u))) rotate(-1.8deg) scale(var(--klein))}
+.boden.mitRad .gneig{transform:translateY(calc(var(--heb)*var(--u))) scale(var(--klein))}
 .grossAn .gschweb{animation:gschweb 7s ease-in-out infinite;transform-origin:52% 60%}@keyframes gschweb{0%,100%{transform:translateY(calc(3*var(--u))) rotate(-.18deg)}50%{transform:translateY(calc(-4*var(--u))) rotate(.22deg)}}
 .rad,.klappe{position:absolute;overflow:visible}.rad img,.klappe img{position:absolute;inset:0;width:100%;height:100%;display:block}
 /* Bugrad schwenkt um sein Gelenk nach vorn, die Haupträder klappen zur Mitte weg: von der Seite werden sie dabei kürzer */
@@ -256,8 +261,8 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
   <div class="gpille" id="aGross"><div class="logo"></div><div class="gz"><div class="go"><span></span></div><div class="gw gm"><span></span><span></span></div><div class="gw"><span></span><span></span></div></div></div>
   <div class="mehr" id="aMehr" data-fest></div>
   <div class="blatt" id="aListe"><div class="titel">Flüge</div><div class="rolle">
-    <div class="ortzeile"><input class="feld" id="nummer" placeholder="Flugnummer, z. B. LH 400" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" enterkeyhint="search"><button class="knopf" id="nummerLos" type="button">Verfolgen</button></div><div id="fernTreffer"></div>
-    <button class="zeile" id="fernZeile" type="button" hidden><div class="logo"></div><div><span></span><small></small></div><div class="rechts"><span></span><small></small></div></button>
+    <div class="ortzeile"><input class="feld" id="nummer" placeholder="Flugnummer, z. B. LH 400" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" enterkeyhint="search"><button class="knopf" id="nummerLos" type="button">Suchen</button></div><div id="fernTreffer"></div>
+    <div id="fernBox" hidden><div class="ueb">Verfolgt</div><div id="fernZeilen"></div></div><div class="ueb" id="nahUeb">In deiner Nähe</div>
     <div id="zeilen"></div></div></div>
   <div class="blatt" id="aEinst"><div class="titel">Einstellungen</div><div class="rolle">
     <div class="ueb">Standort</div><div class="ortzeile"><input class="feld" id="ort" placeholder="Straße, Hausnr., Ort" autocomplete="off" enterkeyhint="search"><button class="knopf" id="ortSuchen" type="button">Suchen</button><button class="knopf neben" id="ortAuto" type="button">Orten</button></div><div id="treffer"></div>

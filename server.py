@@ -6,7 +6,7 @@ keinen direkten Browser-Abruf (CORS) erlaubt:
 
   /api/ac?lat=..&lon=..&dist=..   Flugzeuge im Umkreis (adsb.fi, Ersatz adsb.lol, dist in Seemeilen)
   /api/route?cs=THA318            Start- und Zielflughafen (adsbdb.com)
-  /api/suche?q=LH400              Flug weltweit finden (Flugnummer, Rufzeichen oder Kennzeichen)
+  /api/suche?q=LH400              Flug weltweit finden (Flugnummer, Rufzeichen oder Kennzeichen), &strecke=1 sucht auf der Strecke
   /api/flug?hex=3c6705            Position eines verfolgten Flugzeugs, egal wo
 
 Für die Echo-Ansicht (/echo/) dazu: Airline-Logos, Ortssuche, Einstellungen,
@@ -276,17 +276,22 @@ def route_zu(cs):
 
 def suche_strecke(kuerzel, route):
     """Viele Airlines funken in Europa nicht die Flugnummer, sondern Kürzel wie DLH9CJ. Dann suchen wir alle
-    Flugzeuge der Airline, die gerade auf derselben Strecke unterwegs sind."""
+    Flugzeuge der Airline, die gerade auf derselben Strecke unterwegs sind. Dazu: Wurde die ganze Strecke abgesucht?"""
     o, z = route["origin"], route["destination"]
     if None in (o["lat"], o["lon"], z["lat"], z["lon"]):
-        return []
+        return [], False
+    ganz, schluss = True, time.monotonic() + 20
     n = max(1, math.ceil(km(o["lat"], o["lon"], z["lat"], z["lon"]) / 750))
     funde = {}
     for i in range(n):
+        if time.monotonic() > schluss:
+            ganz = False
+            break
         la, lo = zwischenpunkt(o, z, (i + .5) / n)
         try:
             ac = cached(("ac", round(la, 3), round(lo, 3), 250), 20, lambda: fetch_aircraft(la, lo, 250))["ac"]
         except Exception:
+            ganz = False
             continue
         for a in ac:
             cs = (a.get("flight") or "").strip()
@@ -302,10 +307,11 @@ def suche_strecke(kuerzel, route):
         return r["found"] and any((x["origin"]["icao"], x["destination"]["icao"]) == (o["icao"], z["icao"]) for x in [r, *r["andere"]])
     liste = list(funde.values())
     with ThreadPoolExecutor(4) as ex:
-        return [a for a, ja in zip(liste, ex.map(gleiche_strecke, liste)) if ja]
+        return [a for a, ja in zip(liste, ex.map(gleiche_strecke, liste)) if ja], ganz
 
 
-def suche_flug(text):
+def suche_flug(text, strecke=False):
+    """Erst nur unter der Nummer selbst suchen (schnell). Mit strecke=True danach auf der ganzen Strecke, das dauert."""
     roh = text.upper().strip()
     q = re.sub(r"[^A-Z0-9]", "", roh)
     nummer = re.fullmatch(r"([A-Z]{2}|[A-Z][0-9]|[0-9][A-Z])0*([1-9][0-9]{0,3})", q)
@@ -326,12 +332,16 @@ def suche_flug(text):
     except Exception:
         firmen = []
     versuche = [r["icao"]] if r.get("icao") else [f + nummer[2] for f in firmen[:3]]
+    antwort = {"nr": nr, "route": r if r["found"] else None}
+    if strecke:
+        ac, ganz = suche_strecke({r["icao"][:3], *firmen}, r) if r.get("icao") else ([], False)
+        return {**antwort, "sicher": False, "ac": ac[:6], "ganz": ganz}, None
     for cs in versuche:
         ac = weltweit("callsign", cs)
         if ac:
-            return {"nr": nr, "route": r if r["found"] else None, "sicher": True, "ac": ac[:1]}, None
-    ac = suche_strecke({r["icao"][:3], *firmen}, r) if r.get("icao") else []
-    return {"nr": nr, "route": r if r["found"] else None, "sicher": False, "ac": ac[:6]}, None
+            return {**antwort, "sicher": True, "ac": ac[:1]}, None
+    # bekannt: Gibt es zu der Nummer überhaupt eine Airline? weiter: Lohnt die Suche auf der Strecke?
+    return {**antwort, "sicher": False, "ac": [], "bekannt": bool(versuche), "weiter": bool(r.get("icao"))}, None
 
 
 def sauberer_flug(f):
@@ -374,6 +384,10 @@ def speichere_einstellungen(neu):
         e["ort"] = str(neu["ort"])[:80]
     if "flug" in neu:
         e["flug"] = sauberer_flug(neu["flug"])
+    if "fluege" in neu:                                     # alle verfolgten Flüge; "flug" bleibt für ältere Fassungen
+        if not isinstance(neu["fluege"], list) or len(neu["fluege"]) > 8:
+            raise ValueError("Flugliste ungültig")
+        e["fluege"] = [x for x in map(sauberer_flug, neu["fluege"]) if x]
     schreibe(DATEN / "einstellungen.json", json.dumps(e, ensure_ascii=False).encode("utf-8"))
     return e
 
@@ -787,7 +801,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(200, cached(("rt", cs), ROUTE_TTL, lambda: fetch_route(cs)))
             if u.path == "/api/suche":
                 text = q.get("q", "").strip()[:20]
-                return self.send_json(200, cached(("suche", text.upper()), 15, lambda: suche_flug(text)))
+                strecke = q.get("strecke") == "1"
+                return self.send_json(200, cached(("suche", text.upper(), strecke), 15, lambda: suche_flug(text, strecke)))
             if u.path == "/api/flug":
                 hx = q.get("hex", "").lower()
                 if not re.fullmatch(r"[0-9a-f~]{6,7}", hx):

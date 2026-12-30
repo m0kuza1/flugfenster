@@ -101,7 +101,7 @@ function status(p, l, w){
   const auf = p.vs > 2.5, ab = p.vs < -2.5;
   if (!w) return auf ? 'Im Steigflug' : ab ? 'Im Sinkflug' : 'Im Reiseflug';
   if (l.h < 2500 && auf) return w.weg < 80000 ? 'Gerade gestartet' : 'Im Steigflug';
-  if (l.h < 2500 && ab) return w.rest < 60000 ? 'Landet gleich' : 'Im Sinkflug';
+  if (l.h < 2500 && ab) return w.rest < 60000 ? w.min > 2 ? `Landet in ${dauer(w.min)}` : 'Landet gleich' : 'Im Sinkflug';
   return w.min == null ? `Noch ${km(w.rest)}` : w.min <= 2 ? 'Landet gleich' : `Landet in ${dauer(w.min)}`;
 }
 // Haltung für das große Flugzeug. Anflug = nah am Ziel und tief, bleibt es auch, wenn der Flieger kurz waagerecht fliegt. Abflug = gerade gestartet.
@@ -469,30 +469,47 @@ const punktAus = a => { const alt = typeof a.alt_geom === 'number' ? a.alt_geom 
 const fernNr = f => f.nr.replace(/^([A-Z]{2}|[A-Z]\d|\d[A-Z])(\d+[A-Z]*)$/, '$1 $2');
 const fernText = s => ({ gelandet: 'Gelandet', boden: 'Noch am Boden', verloren: `Kein Signal seit ${dauer(s.seit)}`, geschaetzt: 'Position geschätzt' })[s.art] || (s.r ? status(s, s, s) : status(s, s, null));
 const uhr = min => new Date(Date.now() + min * 60000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-function merkeFern(){ gemerkt = Date.now(); if (!DEMO) fetch('/api/einstellungen', { ...POST, body: JSON.stringify({ flug: fern }) }).catch(() => {}); }
+const FERN_MAX = 8, fernOffen = () => zustand === 'fern' || istWeit();
+let ferne = [], fernLauf = 0;                              // alle verfolgten Flüge, fern ist der gerade gezeigte
+function merkeFern(){ gemerkt = Date.now(); if (!DEMO) fetch('/api/einstellungen', { ...POST, body: JSON.stringify({ fluege: ferne, flug: ferne[0] || null }) }).catch(() => {}); }
 function verfolge(a, nr, route){
-  fern = { hex: a.hex, nr, cs: (a.flight || '').trim(), reg: a.r || '', typ: a.t || '', desc: a.desc || '', route: route && route.found ? route : null, letzte: punktAus(a) };
-  merkeFern(); $('fernTreffer').textContent = ''; $('nummer').value = ''; $('nummer').blur(); zeigeA(fernArt()); fernZeit = setTimeout(holeFern, FERN_HOLEN);
+  const cs = (a.flight || '').trim(), rest = ferne.filter(f => f.hex !== a.hex);
+  if (rest.length >= FERN_MAX) return fernHinweis(`Du verfolgst schon ${FERN_MAX} Flüge. Lösche erst einen aus der Liste.`);
+  fern = { hex: a.hex, nr, cs, reg: a.r || '', typ: a.t || '', desc: a.desc || '', route: route && route.found ? route : null, letzte: punktAus(a), geholt: Date.now() };
+  ferne = [fern, ...rest]; merkeFern(); $('fernTreffer').textContent = ''; $('nummer').value = ''; $('nummer').blur(); zeigeA(fernArt()); clearTimeout(fernZeit); fernZeit = setTimeout(holeFern, 4000);
 }
-function fernEnde(){ clearTimeout(fernZeit); fern = null; merkeFern(); welt2.leeren(); welt3.leeren(); gehe('liste'); }
+function fernWeg(f){ ferne = ferne.filter(x => x !== f); if (fern === f) { fern = ferne[0] || null; welt2.leeren(); welt3.leeren(); } offenSeit = Date.now(); merkeFern(); fuelleFern(); }
+function fernEnde(){ const f = fern; gehe('liste'); fernWeg(f); }
+function fernBlaettern(art){ if (schau) return schritt(schau.i + (art === 'links' ? 1 : -1)); const n = ferne.length; if (n < 2) return; fern = ferne[(ferne.indexOf(fern) + (art === 'links' ? 1 : n - 1)) % n]; fuelleFern(); stimmung(); }
+// Alle 4 Sekunden höchstens eine Abfrage: der gezeigte Flug alle 12 Sekunden, die anderen reihum
 async function holeFern(){
-  clearTimeout(fernZeit); const f = fern; if (!f) return; const vorher = stand(f);
-  try {
-    const r = await fetch('/api/flug?hex=' + encodeURIComponent(f.hex)), a = r.ok && (await r.json()).ac[0];
-    // Funkt die Maschine ein anderes Rufzeichen, ist sie schon auf dem nächsten Flug
-    if (a && f === fern && (a.flight || '').trim() === f.cs) { const p = punktAus(a); if (p.zeit > f.letzte.zeit) f.letzte = p; }
-  } catch (e) { /* kein Netz: stand() schätzt weiter */ }
-  if (f !== fern) return;
-  if (Date.now() - gemerkt > 600000 || stand(f).art !== vorher.art) merkeFern();      // damit ein Neustart nicht bei null anfängt
-  fuelleFern(); fernZeit = setTimeout(holeFern, stand(f).art === 'gelandet' ? 120000 : FERN_HOLEN);
+  clearTimeout(fernZeit); if (schau || !ferne.length) return; const lauf = ++fernLauf, t = Date.now();
+  const alt = f => t - (f.geholt || 0), dran = f => alt(f) >= (stand(f).art === 'gelandet' ? 120000 : f === fern && fernOffen() ? FERN_HOLEN - 500 : 30000);
+  const f = fern && fernOffen() && dran(fern) ? fern : ferne.filter(dran).sort((a, b) => alt(b) - alt(a))[0];
+  if (f) {
+    f.geholt = t; const vorher = stand(f).art;
+    try {
+      const r = await fetch('/api/flug?hex=' + encodeURIComponent(f.hex)), a = r.ok && (await r.json()).ac[0];
+      // Funkt die Maschine ein anderes Rufzeichen, ist sie schon auf dem nächsten Flug
+      if (a && (a.flight || '').trim() === f.cs) { const p = punktAus(a); if (p.zeit > f.letzte.zeit) f.letzte = p; }
+    } catch (e) { /* kein Netz: stand() schätzt weiter */ }
+    if (ferne.includes(f) && (Date.now() - gemerkt > 600000 || stand(f).art !== vorher)) merkeFern();      // damit ein Neustart nicht bei null anfängt
+    if (!schau) fuelleFern();
+  }
+  if (lauf === fernLauf) { clearTimeout(fernZeit); fernZeit = setTimeout(holeFern, 4000); }
+}
+function fuelleFernListe(){
+  $('fernBox').hidden = !ferne.length; const box = $('fernZeilen'); while (box.children.length > ferne.length) box.lastChild.remove();
+  ferne.forEach((f, i) => {
+    let z = box.children[i]; if (!z) { z = document.createElement('div'); z.className = 'fzeile'; z.innerHTML = '<button class="zeile" type="button"><div class="logo"></div><div><span></span><small></small></div><div class="rechts"><span></span><small></small></div></button><button class="fzzu" type="button">×</button>'; box.append(z); }
+    const s = stand(f), r = s.r || f.route, [b, x] = z.children, da = s.art === 'gelandet', boden = s.art === 'boden'; z._f = f; x.setAttribute('aria-label', fernNr(f) + ' nicht mehr verfolgen');
+    logo(b.firstChild, { cs: f.cs, typ: f.typ, desc: f.desc, reg: f.reg, hex: f.hex }); setze(b.children[1].firstChild, fernNr(f)); setze(b.children[1].lastChild, r ? `${code(r.origin)} → ${code(r.destination)}` : 'Route unbekannt');
+    b.children[1].firstChild.className = s.art === 'live' ? 'funkt' : ''; setze(b.lastChild.firstChild, da ? 'Gelandet' : boden ? 'Am Boden' : s.art === 'verloren' ? 'Kein Signal' : s.min != null ? dauer(s.min) : z0.format(Math.round(s.h / 10) * 10) + ' m'); setze(b.lastChild.lastChild, da || boden ? typKurz(f) : s.min != null ? 'Ankunft ' + uhr(s.min) : typKurz(f));
+  });
 }
 function fuelleFern(){
-  const z = $('fernZeile'); z.hidden = !fern; if (!fern) return;
-  const s = stand(fern), K = A.fern, r = s.r, p = { cs: fern.cs, typ: fern.typ, desc: fern.desc, reg: fern.reg, hex: fern.hex }, nr = fernNr(fern), st = fernText(s);
-  if (zustand === 'liste') {
-    logo(z.firstElementChild, p); setze(z.children[1].firstChild, nr); setze(z.children[1].lastChild, r ? `${stadt(r.origin)} → ${stadt(r.destination)}` : 'Route unbekannt');
-    setze(z.lastChild.firstChild, s.rest != null ? km(s.rest) : ''); setze(z.lastChild.lastChild, s.art === 'gelandet' ? 'Gelandet' : s.min != null ? dauer(s.min) : 'Verfolgt');
-  }
+  if (zustand === 'liste') return fuelleFernListe(); if (!fern || !fernOffen()) return;
+  const s = stand(fern), K = A.fern, r = s.r || s.art === 'boden' && fern.route || null, p = { cs: fern.cs, typ: fern.typ, desc: fern.desc, reg: fern.reg, hex: fern.hex }, nr = fernNr(fern), st = fernText(s);
   $('fernWahl').querySelectorAll('.fwahl button').forEach(b => b.classList.toggle('an', b.dataset.v === (istWeit() ? 'weit' : 'fern')));
   if (istWeit()) return fuelleWeit(s);
   if (zustand !== 'fern') return;
@@ -511,35 +528,55 @@ function fuelleFern(){
 // Der verfolgte Flug als großes Flugzeug: gleiche Ansicht wie beim Flug über dir, im Hintergrund die Weltkarte mit seiner Strecke
 function fuelleWeit(s){
   const hex = 'fern-' + fern.hex + fern.cs; if (!weitP || weitP.hex !== hex) weitP = { hex };
-  const p = Object.assign(weitP, { cs: fern.cs, reg: fern.reg, typ: fern.typ, desc: fern.desc, gs: s.gs, vs: s.vs, kurs: s.kurs }), r = s.r, K = A.gross, nr = fernNr(fern), kurz = typKurz(p) || 'Flugzeug';
+  const p = Object.assign(weitP, { cs: fern.cs, reg: fern.reg, typ: fern.typ, desc: fern.desc, gs: s.gs, vs: s.vs, kurs: s.kurs }), r = s.r || s.art === 'boden' && fern.route || null, K = A.gross, nr = fernNr(fern), kurz = typKurz(p) || 'Flugzeug';
   const unten = s.art === 'gelandet' || s.art === 'boden', al = gross.daten.airlines[p.cs.slice(0, 3)], airline = al && al.name || fern.route && fern.route.airline || nr, hoehe = unten ? 'Am Boden' : z0.format(Math.round(s.h / 10) * 10) + ' m', tempo = z0.format(unten ? 0 : p.gs * 3.6) + ' km/h';
   const w = s.rest != null ? { rest: s.rest, weg: s.weg } : null, fernVonDir = abstand(S.lat, S.lon, s.ort.lat, s.ort.lon).d;
-  gross.zeige({ p, name: typName(p) || 'Flugzeug', von: r ? [code(r.origin), stadt(r.origin)] : [airline.slice(0, 18), 'Route unbekannt'], nach: r ? [code(r.destination), stadt(r.destination)] : [kurz, ''], anteil: r ? s.anteil : null, status: fernText(s), phase: unten ? 'boden' : s.art === 'live' ? phase(p, s, w) : 'reise', werte: [
+  gross.zeige({ p, name: typName(p) || 'Flugzeug', von: r ? [code(r.origin), stadt(r.origin)] : [airline.slice(0, 18), 'Route unbekannt'], nach: r ? [code(r.destination), stadt(r.destination)] : [kurz, ''], anteil: r ? s.anteil : null, status: s.art === 'live' && s.min > 2 && !(s.h < 2500 && s.vs > 2.5) ? `Landet um ${uhr(s.min)}` : fernText(s), phase: unten ? 'boden' : s.art === 'live' ? phase(p, s, w) : 'reise', werte: [
     ['Noch', s.rest != null ? km(s.rest) : ''], ['Höhe', hoehe], ['Tempo', tempo], [p.vs < -.5 ? 'Sinkt' : 'Steigt', unten ? '' : (Math.abs(p.vs) < .5 ? '0' : z1.format(Math.abs(p.vs))) + ' m/s'],
     ['Ankunft, deine Zeit', s.min != null ? uhr(s.min) : ''], ['Geflogen', s.weg != null ? km(s.weg) : ''], ['Strecke', r ? km(abstand(r.origin.lat, r.origin.lon, r.destination.lat, r.destination.lon).d) : ''], ['Weg von dir', km(fernVonDir)]].filter(x => x[1]) });
   logo(K.children[0], p); const [o, n, m] = K.children[1].children;
-  setze(o.children[0], r ? airline : nr); setze(n.children[0], s.rest != null ? `Noch ${km(s.rest)}` : `${km(fernVonDir)} entfernt`); setze(n.children[1], hoehe);
+  setze(o.children[0], r ? airline : nr); setze(n.children[0], s.min != null ? `Noch ${dauer(s.min)}` : s.rest != null && !unten ? `Noch ${km(s.rest)}` : unten && r ? s.art === 'gelandet' ? 'Gelandet' : 'Vor dem Start' : `${km(fernVonDir)} entfernt`); setze(n.children[1], hoehe);
   setze(m.children[0], r ? `${kurz} · ${nr}` : fern.reg); setze(m.children[1], tempo);
   welt3.zeige(fern, s, { W, H, u, dunkel, links: 300 * u, oben: 262 * u, rechts: 180 * u, unten: H - 385 * u });
 }
 const fernHinweis = t => { const d = document.createElement('div'); d.className = 'hinweis'; d.textContent = t; $('fernTreffer').replaceChildren(d); };
-function sucheFlug(){
-  const t = $('nummer').value.trim(), nr = ++fernSucht; offenSeit = Date.now(); if (t.length < 3) { fernSucht = 0; return fernHinweis('Bitte eine Flugnummer eingeben, z. B. LH 400'); }
-  $('nummer').blur(); fernHinweis('Suche weltweit …'); const lang = setTimeout(() => nr === fernSucht && fernHinweis('Suche noch, dauert ein paar Sekunden …'), 2500);
-  fetch('/api/suche?q=' + encodeURIComponent(t)).then(async r => { if (r.status === 400) return fernHinweis('Das ist keine Flugnummer. Beispiel: LH 400'); if (!r.ok) throw 0;
-    const j = await r.json(); if (nr !== fernSucht) return; const weg = j.route ? `${stadt(j.route.origin)} → ${stadt(j.route.destination)}` : '';
-    if (j.sicher && j.ac.length) { const r = j.route || await routeVon(j.ac[0]); return verfolge(j.ac[0], r && r.iata || j.nr, r); }
-    if (!j.ac.length) return fernHinweis(`${fernNr(j)}${weg ? ` (${weg})` : ''} ist gerade nicht in der Luft zu finden. Wenn du das Kennzeichen kennst, geht das auch, z. B. D-AIXE.`);
-    fernHinweis(`${fernNr(j)} funkt gerade nicht unter dieser Nummer. Auf ${weg} ${j.ac.length === 1 ? 'fliegt gerade der hier. Ist er das?' : 'fliegen gerade diese. Welcher ist es?'}`);
-    j.ac.forEach((a, i) => { const b = document.createElement('button'), s = stand({ route: j.route, letzte: punktAus(a) }); b.className = 'zeile'; b.innerHTML = '<div class="logo"></div><div><span></span><small></small></div><div class="rechts"><span></span><small></small></div>';
-      const p = { cs: a.flight.trim(), typ: a.t || '', desc: a.desc || '', reg: a.r || '', hex: a.hex }; logo(b.firstChild, p); b.children[1].firstChild.textContent = p.cs; b.children[1].lastChild.textContent = typName(p); b.lastChild.firstChild.textContent = s.min != null ? uhr(s.min) : ''; b.lastChild.lastChild.textContent = s.min != null ? 'Ankunft' : '';
-      b.onclick = () => verfolge(a, j.nr, j.route); $('fernTreffer').append(b); blendeEin(b, { warte: i * 30 }); });
-  }).catch(() => nr === fernSucht && fernHinweis('Flugdaten gerade nicht erreichbar, gleich nochmal versuchen')).finally(() => { clearTimeout(lang); if (nr === fernSucht) { fernSucht = 0; offenSeit = Date.now(); } });
+// Steht er gerade am Himmel? Das sagt das Schild rechts im Treffer.
+const LIVE = { live: ['Live', 'an'], boden: ['Am Boden', 'boden'], gelandet: ['Am Boden', 'boden'], weg: ['Nicht live', ''], sucht: ['Sucht …', ''], unklar: ['Unklar', ''] };
+function fernKarte(j, a, route, ohne = 'weg'){
+  const s = a && stand({ route, letzte: punktAus(a) }), p = a ? { cs: (a.flight || '').trim(), typ: a.t || '', desc: a.desc || '', reg: a.r || '', hex: a.hex } : { cs: route && route.icao || j.nr, typ: '', desc: '', reg: '', hex: '' };
+  const b = document.createElement(a ? 'button' : 'div'), [text, art] = s ? LIVE[s.art] || ['Kein Signal', ''] : LIVE[ohne], r = s && s.r || route;
+  b.className = 'zeile treffer'; b.innerHTML = '<div class="logo"></div><div><span></span><small></small></div><div class="rechts"><span class="live"></span><small></small></div>'; logo(b.firstChild, p);
+  b.children[1].firstChild.textContent = j.sicher || !a ? fernNr(j) : p.cs; b.children[1].lastChild.textContent = !j.sicher && a ? typName(p) : r ? `${code(r.origin)} → ${code(r.destination)}` : a ? typName(p) : 'Strecke unbekannt';
+  const l = b.lastChild; l.firstChild.textContent = text; l.firstChild.className = 'live ' + art; l.lastChild.textContent = s && s.art === 'live' && s.min != null ? 'Ankunft ' + uhr(s.min) : a ? typKurz(p) : '';
+  if (a) b.onclick = () => verfolge(a, j.sicher && route && route.iata || j.nr, route); return b;
+}
+function fernZeig(teile){ $('fernTreffer').replaceChildren(...teile.map((t, i) => { if (typeof t !== 'string') return t; const d = document.createElement('div'); d.className = 'hinweis'; d.textContent = t; return d; })); offenSeit = Date.now(); }
+async function sucheFlug(){
+  const t = $('nummer').value.trim(), nr = ++fernSucht, da = () => nr === fernSucht; offenSeit = Date.now(); if (t.length < 3) { fernSucht = 0; return fernHinweis('Bitte eine Flugnummer eingeben, z. B. LH 400'); }
+  $('nummer').blur(); fernHinweis('Suche weltweit …'); const frag = async mehr => { const r = await fetch('/api/suche?q=' + encodeURIComponent(t) + mehr); if (r.status === 400) return null; if (!r.ok) throw 0; return r.json(); };
+  let karte = null;
+  try {
+    let j = await frag(''); if (!da()) return; if (!j) return fernHinweis('Das ist keine Flugnummer. Beispiel: LH 400');
+    if (j.sicher && j.ac.length) {
+      const a = j.ac[0], r = j.route || await routeVon(a); if (!da()) return; const k = fernKarte(j, a, r), los = document.createElement('button'); los.className = 'knopf breit'; los.type = 'button'; los.textContent = 'Verfolgen'; los.onclick = k.onclick;
+      return fernZeig([k, los]);
+    }
+    if (j.sicher ? false : !j.bekannt) return fernHinweis(`Zu ${fernNr(j)} kenne ich keinen Flug. Stimmt die Nummer?`);
+    const j0 = j; karte = o => fernKarte(j0, null, j0.route, o); const tipp = 'Er funkt gerade nicht: noch nicht gestartet, schon gelandet oder über dem Meer ohne Empfang.';
+    if (!j.weiter) return fernZeig([karte(), tipp]);
+    fernZeig([karte('sucht'), 'Unter dieser Nummer funkt er nicht. Ich suche noch auf der Strecke, das dauert bis zu 20 Sekunden …']);
+    j = await frag('&strecke=1'); if (!da()) return;
+    if (j && j.ac.length) return fernZeig([`${fernNr(j)} funkt nicht unter dieser Nummer. ${j.ac.length === 1 ? 'Auf der Strecke fliegt gerade der hier. Ist er das?' : 'Auf der Strecke fliegen gerade diese. Welcher ist es?'}`, ...j.ac.map(a => fernKarte(j, a, j.route))]);
+    fernZeig([karte(j && j.ganz ? 'weg' : 'unklar'), j && j.ganz ? tipp : 'Er funkt nicht unter dieser Nummer. Die Strecke konnte ich nicht ganz absuchen, versuch es gleich nochmal.']);
+  } catch (e) { if (da()) fernZeig(karte ? [karte('unklar'), 'Die Strecke konnte ich nicht absuchen, versuch es gleich nochmal.'] : ['Flugdaten gerade nicht erreichbar. Ob er live ist, weiß ich deshalb nicht.']); }
+  finally { if (da()) { fernSucht = 0; offenSeit = Date.now(); const k = $('fernTreffer').firstChild; setTimeout(() => { if (k && k === $('fernTreffer').firstChild && !fernSucht) $('fernTreffer').textContent = ''; }, 120000); } }
 }
 const routeVon = a => fetch('/api/route?cs=' + encodeURIComponent((a.flight || '').trim())).then(r => r.ok ? r.json() : null).catch(() => null);
 $('nummerLos').onclick = sucheFlug; $('nummer').onkeydown = e => { offenSeit = Date.now(); if (e.key === 'Enter') { e.preventDefault(); sucheFlug(); } };
 $('fernWahl').firstElementChild.onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.v === zustand) return; if (!schau) try { localStorage.setItem('fernArt', b.dataset.v); } catch (e) { /* gesperrt */ } zeigeA(b.dataset.v); };
-$('fernZeile').onclick = () => zeigeA(fernArt()); $('fernZu').onclick = $('weitZu').onclick = () => schau ? schauEnde() : fernEnde();
+$('fernZeilen').onclick = e => { const z = e.target.closest('.fzeile'); if (!z) return; if (e.target.closest('.fzzu')) return fernWeg(z._f); fern = z._f; zeigeA(fernArt()); holeFern(); };
+tippen($('fern'), art => { if (art === 'links' || art === 'rechts') fernBlaettern(art); });
+$('fernZu').onclick = $('weitZu').onclick = () => schau ? schauEnde() : fernEnde();
 
 // ---------- Finger ----------
 const finger = new Map(); let geste = null;
@@ -551,15 +588,16 @@ function tippen(el, los){                                 // Wischen und Tippen 
 }
 function blaettern(art){ if (schau) return schritt(schau.i + (art === 'links' ? 1 : -1)); const l = sichtbar(), i = l.findIndex(x => x.p.hex === held), n = l.length; if (n > 1) waehle(l[(i + (art === 'links' ? 1 : n - 1)) % n].p.hex, true, art === 'links' ? 1 : -1); }
 tippen($('a'), art => {
+  if ((zustand === 'fern' || istWeit()) && (art === 'links' || art === 'rechts')) return fernBlaettern(art);
   if (['liste', 'einst', 'fern'].includes(zustand)) return;
-  if (istWeit() && !(schau && (art === 'links' || art === 'rechts'))) { if (art) zeigeA(zustand === 'weit' ? 'weitdaten' : 'weit'); return; }
+  if (istWeit()) { if (art) zeigeA(zustand === 'weit' ? 'weitdaten' : 'weit'); return; }
   if (art === 'links' || art === 'rechts') blaettern(art);
   else if (zustand === 'ruhig') return;
   else if (istGross()) { if (art) zeigeA(zustand === 'gross' ? 'daten' : 'gross'); }      // ein Tipp: alle Daten, noch einer: zurück
   else if (art === 'hoch') zeigeA(zustand === 'mehr' ? 'karte' : zustand === 'karte' ? heim() === 'gross' ? 'gross' : 'pille' : 'pille');
   else if (art === 'tipp' || art === 'runter') zeigeA(zustand === 'karte' ? 'mehr' : 'karte');
 });
-const aufGross = art => istWeit() && !(schau && (art === 'links' || art === 'rechts')) ? art && zeigeA(zustand === 'weit' ? 'weitdaten' : 'weit') : art === 'links' || art === 'rechts' ? blaettern(art) : art && zeigeA(zustand === 'gross' ? 'daten' : 'gross');
+const aufGross = art => istWeit() && (art === 'links' || art === 'rechts') ? fernBlaettern(art) : istWeit() ? art && zeigeA(zustand === 'weit' ? 'weitdaten' : 'weit') : art === 'links' || art === 'rechts' ? blaettern(art) : art && zeigeA(zustand === 'gross' ? 'daten' : 'gross');
 tippen($('gross'), aufGross);
 $('zeilen').onclick = e => { const z = e.target.closest('.zeile'); if (z) { const hex = z.dataset.hex; if (hex !== held) { held = hex; wegP = null; } gewaehlt = Date.now(); frei = 0; gehe('flug'); maleFlieger(sichtbar()); folge(true); } };
 
@@ -680,7 +718,7 @@ function schritt(i){
   schauUhr = setTimeout(() => schritt(i + 1), st.s * 1000);
 }
 function schauEnde(){
-  if (!schau) return; clearTimeout(schauUhr); leereFlieger(); schau = null; held = null; gewaehlt = 0; fern = vorFern; vorFern = null; welt2.leeren(); welt3.leeren(); if (fern) holeFern();
+  if (!schau) return; clearTimeout(schauUhr); leereFlieger(); schau = null; held = null; gewaehlt = 0; fern = vorFern; vorFern = null; welt2.leeren(); welt3.leeren(); holeFern();
   document.body.classList.remove('schauAn'); stimmung(); gehe('flug'); fuelleListe(); hole();
 }
 $('schauLos').onclick = schauStart; $('schauZu').onclick = schauEnde; $('schauWeiter').onclick = () => schau && schritt(schau.i + 1);
@@ -712,7 +750,7 @@ addEventListener('resize', () => { clearTimeout(groesse); groesse = setTimeout((
   stimmung(true); kam.setze(ausschnitt()); stelleGroessen(); fuelleListe();
   inselA.nach(formA('ruhig'), AUF); blendeEin(A.ruhig, { warte: 150, dy: 0 });
   ladeKarten(); hole(); setInterval(takt, 1000); zeigeWelt();
-  if (S.flug) { fern = S.flug; holeFern(); }                  // nach einem Neustart weiter verfolgen
+  ferne = Array.isArray(S.fluege) ? S.fluege : S.flug ? [S.flug] : []; fern = ferne[0] || null; holeFern();                  // nach einem Neustart weiter verfolgen
   if (q.has('vorschau')) setTimeout(schauStart, 1500);
   // Lebenszeichen: Daran erkennt der Wächter, dass eine neue Version wirklich läuft
   const abgleich = async () => {                         // aus der Ferne geänderte Werte übernehmen
