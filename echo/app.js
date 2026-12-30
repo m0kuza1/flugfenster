@@ -26,6 +26,7 @@ const ebene = (la, lo) => ({ x: rad(lo - S.lon) * 6378137 * Math.cos(rad(S.lat))
 
 // ---------- Flugzeuge ----------
 const flieger = new Map(), routen = new Map();
+let schau = null;                                          // läuft gerade die Vorschau? { i, st, daten, teile }
 const wo = (p, t) => { const s = Math.min(60, (t - p.t0) / 1000), e = Math.exp(-Math.max(0, t - p.tk) / 500); return { x: p.x + p.vx * s + p.ex * e, y: p.y + p.vy * s + p.ey * e }; };
 function nimm(liste){
   const t = jetzt(), da = new Set();
@@ -68,7 +69,7 @@ const DEUTSCH = { Cologne: 'Köln', Munich: 'München', Vienna: 'Wien', Zurich: 
 const TYP = { A19N: 'Airbus A319neo', A20N: 'Airbus A320neo', A21N: 'Airbus A321neo', A318: 'Airbus A318', A319: 'Airbus A319', A320: 'Airbus A320', A321: 'Airbus A321', A332: 'Airbus A330-200', A333: 'Airbus A330-300', A339: 'Airbus A330-900neo', A343: 'Airbus A340-300', A346: 'Airbus A340-600', A359: 'Airbus A350-900', A35K: 'Airbus A350-1000', A388: 'Airbus A380', A306: 'Airbus A300-600', B734: 'Boeing 737-400', B737: 'Boeing 737-700', B738: 'Boeing 737-800', B739: 'Boeing 737-900', B38M: 'Boeing 737 MAX 8', B744: 'Boeing 747-400', B748: 'Boeing 747-8', B752: 'Boeing 757-200', B763: 'Boeing 767-300', B772: 'Boeing 777-200', B77L: 'Boeing 777F', B77W: 'Boeing 777-300ER', B788: 'Boeing 787-8', B789: 'Boeing 787-9', B78X: 'Boeing 787-10', BCS1: 'Airbus A220-100', BCS3: 'Airbus A220-300', E170: 'Embraer 170', E75L: 'Embraer 175', E190: 'Embraer 190', E195: 'Embraer 195', E290: 'Embraer E190-E2', E295: 'Embraer E195-E2', CRJ9: 'Bombardier CRJ900', AT76: 'ATR 72-600', AT75: 'ATR 72-500', DH8D: 'Dash 8 Q400', MD11: 'McDonnell MD-11', C172: 'Cessna 172', EC35: 'Hubschrauber EC135' };
 // Strecke nur zeigen, wenn sie zu Ort, Richtung und Höhe des Flugzeugs passt (strecke.js). Neu geprüft bei jedem Datenabruf.
 function route(p){
-  const roh = p && routen.get(p.cs); if (!roh) return null;
+  const roh = p && routen.get(p.cs); if (!roh) return null; if (schau) return roh;
   if (p.rzeit === p.tk && p.rroh === roh) return p.rgut;
   const e = wo(p, p.tk), ort = { lat: S.lat - e.y / 111320, lon: S.lon + e.x / (111320 * Math.cos(rad(S.lat))), h: p.h0, kurs: p.kurs };
   const gut = besteRoute(roh, ort, p.rroh === roh ? p.rgut : null); Object.assign(p, { rzeit: p.tk, rroh: roh, rgut: gut }); return gut;
@@ -89,6 +90,7 @@ const code = a => a.iata || a.icao || '?';
 function nummer(p){ const r = routen.get(p.cs), c = r && /^([A-Z]{2}|[A-Z][0-9]|[0-9][A-Z])[0-9]/.test(r.iata || '') ? r.iata : p.cs || p.reg || p.hex.toUpperCase(); return c.replace(/^([A-Z]{2,3}|[A-Z]\d|\d[A-Z])(\d+[A-Z]*)$/, '$1 $2'); }
 function reise(p, l){
   const r = route(p); if (!r || r.origin.lat == null || r.destination.lat == null) return null;
+  if (schau) { const ganz = abstand(r.origin.lat, r.origin.lon, r.destination.lat, r.destination.lon).d, anteil = schau.teile.get(p.cs) || 0, rest = ganz * (1 - anteil); return { rest, weg: ganz * anteil, min: rest > 300000 ? rest / 235 / 60 + 15 : rest / p.gs / 60 * 1.08, ganz, anteil }; }
   const la = S.lat - l.y / 111320, lo = S.lon + l.x / (111320 * Math.cos(rad(S.lat)));
   const rest = abstand(la, lo, r.destination.lat, r.destination.lon).d, weg = abstand(r.origin.lat, r.origin.lon, la, lo).d;
   const min = rest > 300000 ? rest / 235 / 60 + 15 : p.gs > 30 ? rest / p.gs / 60 * 1.08 : null;
@@ -211,10 +213,10 @@ function sonne(d = new Date()){
   return Math.asin(Math.sin(rad(S.lat)) * Math.sin(dek) + Math.cos(rad(S.lat)) * Math.cos(dek) * Math.cos(st)) * 180 / Math.PI;
 }
 // Richtig Nacht: Sonne mehr als 6 Grad unter dem Horizont, unabhängig von Hell/Dunkel. ?nacht=1 oder 0 zum Ausprobieren
-const nachts = () => q.has('nacht') ? q.get('nacht') !== '0' : sonne() < -6;
+const nachts = () => schau ? !!schau.st.nacht : q.has('nacht') ? q.get('nacht') !== '0' : sonne() < -6;
 function stimmung(sofort){
   document.documentElement.classList.toggle('nachts', nachts());
-  const m = q.get('modus') || S.modus, soll = m === 'dunkel' || (m !== 'hell' && sonne() < -1); if (soll === dunkel && !sofort) return;
+  const m = schau ? (schau.st.nacht ? 'dunkel' : 'hell') : q.get('modus') || S.modus, soll = m === 'dunkel' || (m !== 'hell' && sonne() < -1); if (soll === dunkel && !sofort) return;
   const setz = () => { document.documentElement.dataset.m = dunkel ? 'dunkel' : 'hell'; }; dunkel = soll; if (sofort) return setz();
   const b = $('blende'); b.style.background = dunkel ? '#171A28' : '#F3F3FA';      // gleich in die Zielfarbe blenden
   const a = b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 170, easing: 'ease-in', fill: 'forwards' });
@@ -248,7 +250,7 @@ function maleFlieger(liste){
 // ---------- Inseln ----------
 let held = null, zustand = 'ruhig', reiter = 'flug', gewaehlt = 0, offenSeit = 0;
 const A = { ruhig: $('aRuhig'), pille: $('aPille'), karte: $('aKarte'), mehr: $('aMehr'), liste: $('aListe'), einst: $('aEinst'), fern: $('aFern'), gross: $('aGross') };
-const heim = () => S.ansicht === 'gross' ? 'gross' : 'karte';      // was der Reiter Flug zeigt
+const heim = () => schau || S.ansicht === 'gross' ? 'gross' : 'karte';      // was der Reiter Flug zeigt
 const istGross = (z = zustand) => z === 'gross' || z === 'daten';      // daten = großes Flugzeug mit allen Werten darunter
 const haupt = z => z === 'mehr' ? 'karte' : z === 'daten' ? 'gross' : z, klein = z => z === 'pille' || z === 'ruhig';
 function formA(z){
@@ -281,7 +283,7 @@ tasten.addEventListener('click', e => { const b = e.target.closest('button'); if
 function stelleGroessen(){
   for (const z of ['karte', 'liste', 'einst', 'fern']) A[z].style.height = H - 44 * u + 'px';
   A.mehr.style.cssText += `;left:${600 * u}px;width:${W - 640 * u}px;height:${H - 44 * u}px`;
-  const d = dockOrt(); Object.assign(tasten.style, { left: d.x + 'px', top: d.y + 'px', width: d.w + 'px' }); legeGlas(dockGlas, d); zeigeReiter(true);
+  const d = dockOrt(); Object.assign(tasten.style, { left: d.x + 'px', top: d.y + 'px', width: d.w + 'px' }); Object.assign($('schau').style, { left: d.x + 'px', top: d.y + 'px', width: d.w + 'px', height: d.h + 'px' }); legeGlas(dockGlas, d); zeigeReiter(true);
 }
 function gestaffelt(el, start, schritt, art){ el.querySelectorAll('[data-s]').forEach((e, i) => blendeEin(e, { warte: start + i * schritt, ...art })); }
 function zeigeA(z){
@@ -360,7 +362,7 @@ function fuelleListe(){
 }
 
 // ---------- Wer ist dran? ----------
-const sichtbar = () => [...flieger.values()].map(p => ({ p, l: lage(p) })).filter(x => x.l.d <= S.rad * 1000).sort((a, b) => a.l.d - b.l.d);
+const sichtbar = () => [...flieger.values()].map(p => ({ p, l: lage(p) })).filter(x => schau || x.l.d <= S.rad * 1000).sort((a, b) => a.l.d - b.l.d);
 function waehle(hex, vonHand, seite = 0){
   if (vonHand) { gewaehlt = Date.now(); frei = 0; }
   if (held === hex && hex) { if (vonHand) folge(true); return; }
@@ -403,7 +405,7 @@ function takt(){
 const fzCache = new Map(); let fzLauf = 0;
 function schliesseFlugzeug(){ $('fzModal').hidden = true; offenSeit = Date.now(); }
 function zeigeFlugzeug(p){
-  if (!p) return;
+  if (!p || schau) return;
   offenSeit = Date.now();
   const modal = $('fzModal'), foto = $('fzFoto'), leer = $('fzLeer'), credit = $('fzCredit'), grid = $('fzGrid'), st = $('fzStatus');
   modal.hidden = false;
@@ -513,7 +515,7 @@ function sucheFlug(){
 }
 const routeVon = a => fetch('/api/route?cs=' + encodeURIComponent((a.flight || '').trim())).then(r => r.ok ? r.json() : null).catch(() => null);
 $('nummerLos').onclick = sucheFlug; $('nummer').onkeydown = e => { offenSeit = Date.now(); if (e.key === 'Enter') { e.preventDefault(); sucheFlug(); } };
-$('fernZeile').onclick = () => zeigeA('fern'); $('fernZu').onclick = fernEnde;
+$('fernZeile').onclick = () => zeigeA('fern'); $('fernZu').onclick = () => schau ? schauEnde() : fernEnde();
 
 // ---------- Finger ----------
 const finger = new Map(); let geste = null;
@@ -523,7 +525,7 @@ function tippen(el, los){                                 // Wischen und Tippen 
   el.addEventListener('pointerup', e => { if (!s) return; const dx = e.clientX - s.x, dy = e.clientY - s.y, g = Math.hypot(dx, dy); s = null; los(g < 16 * u ? 'tipp' : Math.abs(dx) > 50 * u && Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'links' : 'rechts') : Math.abs(dy) > 50 * u ? (dy < 0 ? 'hoch' : 'runter') : '', e); });
   el.addEventListener('pointercancel', () => { s = null; });
 }
-function blaettern(art){ const l = sichtbar(), i = l.findIndex(x => x.p.hex === held), n = l.length; if (n > 1) waehle(l[(i + (art === 'links' ? 1 : n - 1)) % n].p.hex, true, art === 'links' ? 1 : -1); }
+function blaettern(art){ if (schau) return schritt(schau.i + (art === 'links' ? 1 : -1)); const l = sichtbar(), i = l.findIndex(x => x.p.hex === held), n = l.length; if (n > 1) waehle(l[(i + (art === 'links' ? 1 : n - 1)) % n].p.hex, true, art === 'links' ? 1 : -1); }
 tippen($('a'), art => {
   if (['liste', 'einst', 'fern'].includes(zustand)) return;
   if (art === 'links' || art === 'rechts') blaettern(art);
@@ -629,13 +631,42 @@ $('ortAuto').onclick = () => {
   }).catch(() => hinweis('Automatische Ortung gerade nicht erreichbar'));
 };
 
+// ---------- Vorschau ----------
+// Geführte Runde mit gestellten Flügen (schau.js). Speichert nichts und kehrt am Ende von selbst zu den echten Flügen zurück.
+let schauModul = null, schauUhr = 0, schauNr = 0, vorFern = null;
+async function schauStart(){
+  if (schau) return; try { schauModul = schauModul || await import('./schau.js'); } catch (e) { return; }
+  if (schau) return; vorFern = fern; clearTimeout(fernZeit); frei = 0; document.body.classList.add('schauAn'); schritt(0);
+}
+function leereFlieger(){ for (const p of flieger.values()) if (p.el) p.el.remove(); flieger.clear(); if (schau) for (const cs of schau.teile.keys()) routen.delete(cs); }
+function schritt(i){
+  const L = schauModul.STATIONEN; if (i >= L.length) return schauEnde(); i = Math.max(0, i); clearTimeout(schauUhr); leereFlieger();
+  const st = L[i], lauf = { t0: Date.now(), nr: ++schauNr }, wege = schauModul.strecken(st);
+  schau = { i, st, teile: new Map(wege.map(([cs, , teil]) => [cs, teil])), daten: () => schauModul.daten(st, S, lauf) };
+  for (const [cs, r] of wege) routen.set(cs, r);
+  fern = st.fern ? st.fern() : null; frei = 0; stimmung(); nimm(schau.daten());
+  const hex = flieger.keys().next().value;
+  if (istGross() && ['gross', 'daten'].includes(st.zeig)) { waehle(hex, true); zeigeA(st.zeig); }
+  else { inselA.fertig(); held = hex; wegP = null; gewaehlt = Date.now(); maleFlieger(sichtbar()); zeigeA(st.zeig); folge(true); }
+  offenSeit = Date.now(); takt(); zeigeWelt();
+  const b = $('schau'); setze($('schauTitel'), st.titel); setze($('schauText'), st.text); setze($('schauNr'), `Vorschau\n${i + 1} / ${L.length}`);
+  const f = $('schauLauf'); f.getAnimations().forEach(a => a.cancel()); f.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: st.s * 1000, fill: 'both' });
+  blendeEin(b.firstElementChild, { dy: 10 * u, s: 1 }); const w = L[i + 1]; if (w) { const k = gross.waehleBild({ cs: w.flug.cs, typ: w.flug.typ, reg: w.flug.reg }); if (k) new Image().src = 'flieger/' + k + '.webp'; }
+  schauUhr = setTimeout(() => schritt(i + 1), st.s * 1000);
+}
+function schauEnde(){
+  if (!schau) return; clearTimeout(schauUhr); leereFlieger(); schau = null; held = null; gewaehlt = 0; fern = vorFern; vorFern = null; welt2.leeren(); if (fern) holeFern();
+  document.body.classList.remove('schauAn'); stimmung(); gehe('flug'); fuelleListe(); hole();
+}
+$('schauLos').onclick = schauStart; $('schauZu').onclick = schauEnde; $('schauWeiter').onclick = () => schau && schritt(schau.i + 1);
+
 // ---------- Daten ----------
 const DEMOROUTEN = {}; let demo = null, holt = false, holZeit = 0;
 async function hole(){
-  clearTimeout(holZeit); holZeit = setTimeout(hole, HOLEN); if (holt) return; holt = true; const wo0 = S.lat + '|' + S.lon;
+  clearTimeout(holZeit); holZeit = setTimeout(hole, HOLEN); if (holt) return; holt = true; const wo0 = S.lat + '|' + S.lon, schau0 = schau;
   try {
-    const r = demo ? null : await fetch(`/api/ac?lat=${S.lat}&lon=${S.lon}&dist=${Math.ceil(S.rad * 1.4 / 1.852)}`);
-    if (demo || r.ok) { const j = demo ? { ac: demo() } : await r.json(); if (wo0 === S.lat + '|' + S.lon) { nimm(j.ac); takt(); zeigeWelt(); folge(); } }
+    const r = demo || schau ? null : await fetch(`/api/ac?lat=${S.lat}&lon=${S.lon}&dist=${Math.ceil(S.rad * 1.4 / 1.852)}`);
+    if (demo || schau0 || r.ok) { const j = schau0 ? { ac: schau0.daten() } : demo ? { ac: demo() } : await r.json(); if (schau0 === schau && wo0 === S.lat + '|' + S.lon) { nimm(j.ac); takt(); zeigeWelt(); folge(); } }
   } catch (e) { if (!(e instanceof TypeError && /fetch/i.test(e.message))) throw e; } finally { holt = false; }
 }
 let groesse = 0;
@@ -657,9 +688,10 @@ addEventListener('resize', () => { clearTimeout(groesse); groesse = setTimeout((
   inselA.nach(formA('ruhig'), AUF); blendeEin(A.ruhig, { warte: 150, dy: 0 });
   ladeKarten(); hole(); setInterval(takt, 1000); zeigeWelt();
   if (S.flug) { fern = S.flug; holeFern(); }                  // nach einem Neustart weiter verfolgen
+  if (q.has('vorschau')) setTimeout(schauStart, 1500);
   // Lebenszeichen: Daran erkennt der Wächter, dass eine neue Version wirklich läuft
   const abgleich = async () => {                         // aus der Ferne geänderte Werte übernehmen
-    if (DEMO || q.get('lat')) return; const j = await (await fetch('/api/einstellungen')).json(), neu = {};
+    if (DEMO || schau || q.get('lat')) return; const j = await (await fetch('/api/einstellungen')).json(), neu = {};
     for (const k of ['lat', 'lon', 'alt', 'rad', 'modus', 'ansicht']) if (k in j && j[k] !== S[k]) neu[k] = j[k];
     if (!Object.keys(neu).length) return; if ('lat' in neu || 'lon' in neu) { neu.lat = j.lat; neu.lon = j.lon; neu.ort = j.ort; $('ort').placeholder = j.ort || ''; } speichere(neu, true);
   };
