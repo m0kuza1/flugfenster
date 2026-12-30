@@ -210,7 +210,10 @@ function sonne(d = new Date()){
   const dek = Math.asin(Math.sin(e) * Math.sin(L)), ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), st = rad((18.697374558 + 24.06570982441908 * n) % 24 * 15 + S.lon) - ra;
   return Math.asin(Math.sin(rad(S.lat)) * Math.sin(dek) + Math.cos(rad(S.lat)) * Math.cos(dek) * Math.cos(st)) * 180 / Math.PI;
 }
+// Richtig Nacht: Sonne mehr als 6 Grad unter dem Horizont, unabhängig von Hell/Dunkel. ?nacht=1 oder 0 zum Ausprobieren
+const nachts = () => q.has('nacht') ? q.get('nacht') !== '0' : sonne() < -6;
 function stimmung(sofort){
+  document.documentElement.classList.toggle('nachts', nachts());
   const m = q.get('modus') || S.modus, soll = m === 'dunkel' || (m !== 'hell' && sonne() < -1); if (soll === dunkel && !sofort) return;
   const setz = () => { document.documentElement.dataset.m = dunkel ? 'dunkel' : 'hell'; }; dunkel = soll; if (sofort) return setz();
   const b = $('blende'); b.style.background = dunkel ? '#171A28' : '#F3F3FA';      // gleich in die Zielfarbe blenden
