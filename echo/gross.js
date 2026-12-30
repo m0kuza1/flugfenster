@@ -82,14 +82,16 @@ export class Gross {
     const k = this.waehleBild(p), voll = p.hex + '|' + k + '|' + p.reg, e = this.e; if (this.k === voll) return; const neu = this.hex !== p.hex; this.k = voll; this.hex = p.hex;
     const nr = ++this.nr, box = e.bild, u = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1;
     const rein = () => { if (nr !== this.nr) return;
-      e.img.hidden = e.logo.hidden = !k; if (k) e.logo.src = e.img.src; e.text.style.display = k ? '' : 'none'; e.ersatz.toggleAttribute('hidden', !!k); this.stelle(k); this.setzeTeile(k); e.text.innerHTML = k ? this.beschrifte(p, k, name) : ''; if (!k) e.ersatz.firstChild.setAttribute('d', this.form(p.typ));
+      this.el.classList.toggle('ohneBild', !k); e.img.hidden = e.logo.hidden = !k; if (k) e.logo.src = e.img.src; e.text.style.display = k ? '' : 'none'; e.ersatz.toggleAttribute('hidden', !!k); this.stelle(k); this.setzeTeile(k); e.text.innerHTML = k ? this.beschrifte(p, k, name) : ''; if (!k) e.ersatz.firstChild.setAttribute('d', this.form(p.typ));
+      // Ohne Bild keine Animation: die Silhouette steht einfach da
+      if (!k) { box.getAnimations().forEach(a => a.cancel()); return this.setzePhase(this.soll); }
       // Kommt immer mit der Nase voran von links, bremst ab und federt kurz nach
       if (neu) { const c = this.el.classList, los = this.soll === 'abflug', d = los ? (seite ? 3000 : 4800) : seite ? 1500 : 2800; c.remove('klappenRaus', 'radRaus');
         box.animate([{ transform: `translate(${-1300 * u}px,${70 * u}px) rotate(-5deg) scale(.86)`, opacity: 1, easing: 'cubic-bezier(.22,.5,.3,1)' }, { transform: `translate(${16 * u}px,${-5 * u}px) rotate(-.7deg) scale(1.004)`, offset: .76, easing: 'cubic-bezier(.45,0,.4,1)' }, { transform: 'none', opacity: 1 }], { duration: d, fill: 'both' }); this.setzePhase(this.soll, los ? d : d - 150);
       } else { box.getAnimations().forEach(a => a.cancel()); if (this.soll === 'anflug') this.setzePhase(this.soll, 300); }
     };
     const lade = () => { if (nr !== this.nr) return; if (!k) return rein(); const b = new Image(); b.onload = () => { if (nr === this.nr) { e.img.src = b.src; (e.img.decode ? e.img.decode() : Promise.resolve()).catch(() => {}).then(rein); } }; b.onerror = () => { if (nr === this.nr) { delete this.daten.bilder[k]; this.k = null; } }; b.src = 'flieger/' + k + '.webp'; };
-    if (!neu || e.img.hidden && e.ersatz.hasAttribute('hidden')) return lade();
+    if (!neu || e.img.hidden) return lade();
     box.animate([{ transform: 'none' }, { transform: `translate(${1300 * u}px,${-60 * u}px) rotate(-4deg)` }], { duration: seite ? 320 : 620, easing: 'cubic-bezier(.55,0,.9,.5)', fill: 'both' }).onfinish = lade;
   }
   // d = { p, l, name, von: [groß, klein], nach: [groß, klein], anteil, status, werte: [[Name, Wert], …] }

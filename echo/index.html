@@ -174,7 +174,7 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 /* bei allen Daten nur noch der Flieger, die Ortsschilder lägen hinter den Zahlen */
 .datenAn .weltk g:not(.fflieger),.datenAn .weltk circle{display:none}
 /* Steht er am Boden, zieht nichts vorbei */
-.boden .gwolken{display:none}.grossAn .boden .gschweb{animation:none}
+.boden .gwolken,.ohneBild .gwolken{display:none}.ohneBild .gneig{transform:none!important;transition:none}.grossAn .ohneBild .gschweb{animation:none}.grossAn .boden .gschweb{animation:none}
 .fsub{margin-top:calc(14*var(--u));color:var(--grau);font-size:calc(25*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .karte .kopf .fzzu{align-self:flex-start;text-align:center;font-size:calc(54*var(--u))}
 #aFern .werte{grid-template-columns:repeat(3,minmax(0,1fr))}#aFern .fsub{font-size:calc(24*var(--u))}

@@ -558,7 +558,7 @@ async function sucheFlug(){
   try {
     let j = await frag(''); if (!da()) return; if (!j) return fernHinweis('Das ist keine Flugnummer. Beispiel: LH 400');
     if (j.sicher && j.ac.length) {
-      const a = j.ac[0], r = j.route || await routeVon(a); if (!da()) return; const k = fernKarte(j, a, r), los = document.createElement('button'); los.className = 'knopf breit'; los.type = 'button'; los.textContent = 'Verfolgen'; los.onclick = k.onclick;
+      const a = j.ac[0], w = j.route || await routeVon(a), r = w && w.found ? w : null; if (!da()) return; const k = fernKarte(j, a, r), los = document.createElement('button'); los.className = 'knopf breit'; los.type = 'button'; los.textContent = 'Verfolgen'; los.onclick = k.onclick;
       return fernZeig([k, los]);
     }
     if (j.sicher ? false : !j.bekannt) return fernHinweis(`Zu ${fernNr(j)} kenne ich keinen Flug. Stimmt die Nummer?`);
