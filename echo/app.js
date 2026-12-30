@@ -246,7 +246,8 @@ const FORM = { n: 'M0-10.8C1-10.8 1.3-9.6 1.3-8V-3L10.4 3.6V5.4L1.3 2.4 1 7.4 4 
   w: 'M0-12C1.3-12 1.6-10.6 1.6-9V-3.4L12 4.4V6.4L1.6 2.8 1.2 8 4.8 10.4V12L0 10.8-4.8 12V10.4L-1.2 8-1.6 2.8-12 6.4V4.4L-1.6-3.4V-9C-1.6-10.6-1.3-12 0-12Z',
   p: 'M0-9C1-9 1.2-8 1.2-7V-3.2H10V-.8L1.2 0 .8 6.4 3.6 7.6V9L0 8.4-3.6 9V7.6L-.8 6.4-1.2 0-10-.8V-3.2H-1.2V-7C-1.2-8-1-9 0-9Z' };
 const form = t => /^(A3[03458]|B7[4678]|MD11|A30)/.test(t) && !/^A3(18|19)/.test(t) ? 'w' : /^(AT[4-7]|DH8|C1|C2|P28|DA4|SR2)/.test(t) ? 'p' : 'n';
-function maleFlieger(liste){
+function maleFlieger(){
+  const liste = aufKarte();
   const zeig = new Set([...liste.filter(x => !x.p.boden).slice(0, MAX_FLIEGER), ...liste.filter(x => x.p.boden).slice(0, MAX_BODEN)].map(x => x.p)); if (flieger.get(held)) zeig.add(flieger.get(held));
   for (const p of flieger.values()) {
     if (!zeig.has(p)) { if (p.el) { p.el.remove(); p.el = null; } continue; }
@@ -383,7 +384,8 @@ function fuelleListe(){
 }
 
 // ---------- Wer ist dran? ----------
-const sichtbar = () => [...flieger.values()].map(p => ({ p, l: lage(p) })).filter(x => schau || x.l.d <= S.rad * 1000).sort((a, b) => a.l.d - b.l.d);
+// Die Karte zeigt alles in ihrem Ausschnitt, der Umkreis bestimmt nur, was von allein erscheint
+const aufKarte = () => [...flieger.values()].map(p => ({ p, l: lage(p) })).sort((a, b) => a.l.d - b.l.d), sichtbar = () => aufKarte().filter(x => schau || x.l.d <= S.rad * 1000);
 // Am Boden steht nur auf der Karte: Automatik, Liste und Wischen nehmen, was fliegt, startet oder landet
 const unterwegs = () => sichtbar().filter(x => !parkt(x.p));
 function waehle(hex, vonHand, seite = 0){
@@ -391,7 +393,7 @@ function waehle(hex, vonHand, seite = 0){
   if (held === hex && hex) { if (vonHand) folge(true); return; }
   inselA.fertig(); held = hex; wegP = null; const p = flieger.get(hex), panel = ['liste', 'einst', 'fern', 'weit', 'weitdaten'].includes(zustand);
   if (!p) { held = null; if (!panel) zeigeA('ruhig'); return; }
-  maleFlieger(sichtbar());
+  maleFlieger();
   if (panel) return folge(true);
   if (zustand === 'ruhig') return zeigeA(reiter === 'map' ? 'pille' : heim());
   if (istGross()) { fuelleGross(seite); blendeAus(A.gross, 125); setTimeout(() => istGross() && blendeEin(A.gross, { dy: 0 }), 200); return folge(true); }
@@ -408,8 +410,9 @@ function waehle(hex, vonHand, seite = 0){
   folge(true);
 }
 function entscheide(){
+  const leer = `Kein Flieger in ${km(S.rad * 1000)}`; if (A.ruhig.textContent !== leer) { A.ruhig.textContent = leer; if (zustand === 'ruhig') inselA.nach(formA('ruhig'), AUF); }
   const liste = sichtbar(), jetzig = liste.find(x => x.p.hex === held);
-  if (jetzig && Date.now() - gewaehlt < 60000) return liste;
+  if (flieger.has(held) && Date.now() - gewaehlt < 60000) return liste;       // von Hand gewählt, auch außerhalb des Umkreises
   const dran = liste.filter(x => !parkt(x.p)), laut = dran.filter(x => x.l.laut).sort((a, b) => b.l.db - a.l.db)[0], best = laut || dran[0];
   if (!best) { if (held) waehle(null); else if (['karte', 'mehr', 'pille', 'gross', 'daten'].includes(zustand)) zeigeA('ruhig'); return liste; }
   // Nur wechseln, wenn es deutlich ist, sonst springt die Anzeige zwischen zwei Fliegern hin und her
@@ -418,7 +421,7 @@ function entscheide(){
   return liste;
 }
 function takt(){
-  const liste = entscheide(); fuelle(); if (['karte', 'mehr'].includes(zustand)) weg(false); if (istGross()) fuelleGross(); fuelleListe(); fuelleFern(); maleFlieger(liste); stimmung();
+  const liste = entscheide(); fuelle(); if (['karte', 'mehr'].includes(zustand)) weg(false); if (istGross()) fuelleGross(); fuelleListe(); fuelleFern(); maleFlieger(); stimmung();
   for (const p of flieger.values()) if (p.neu) { p.neu = false; zeigeWelt(); break; }
   // Nach einer Minute ohne Berührung zurück zum Flug. Die große Karte bleibt, wenn man sie gewählt hat.
   if (Date.now() - offenSeit > 60000 && (['mehr', 'daten', 'liste', 'einst'].includes(zustand) || zustand === 'karte' && heim() === 'gross') && document.activeElement !== $('ort') && document.activeElement !== $('nummer') && !fernSucht && $('fzModal').hidden) gehe('flug');
@@ -626,7 +629,7 @@ tippen($('a'), art => {
 });
 const aufGross = (art, e) => tippKarte(art, e) || (istWeit() && (art === 'links' || art === 'rechts') ? fernBlaettern(art) : istWeit() ? art && zeigeA(zustand === 'weit' ? 'weitdaten' : 'weit') : art === 'links' || art === 'rechts' ? blaettern(art) : art && zeigeA(zustand === 'gross' ? 'daten' : 'gross'));
 tippen($('gross'), aufGross);
-$('zeilen').onclick = e => { const z = e.target.closest('.zeile'); if (z) { const hex = z.dataset.hex; if (hex !== held) { held = hex; wegP = null; } gewaehlt = Date.now(); frei = 0; gehe('flug'); maleFlieger(sichtbar()); folge(true); } };
+$('zeilen').onclick = e => { const z = e.target.closest('.zeile'); if (z) { const hex = z.dataset.hex; if (hex !== held) { held = hex; wegP = null; } gewaehlt = Date.now(); frei = 0; gehe('flug'); maleFlieger(); folge(true); } };
 
 function griff(){ const f = [...finger.values()], m = { x: f.reduce((s, a) => s + a.x, 0) / f.length, y: f.reduce((s, a) => s + a.y, 0) / f.length }; return { ...m, w: f.length > 1 ? Math.hypot(f[0].x - f[1].x, f[0].y - f[1].y) : 0 }; }
 function packe(){ const c = kam.bei(jetzt()), g = griff(), k = Math.exp(c.lk); kam.setze(c); kamEnde = 0; geste = { ...(geste || { weit: 0 }), lk: c.lk, w: g.w, px: (g.x - c.fx) / k + c.cx, py: (g.y - c.fy) / k + c.cy, x: g.x, y: g.y }; }
@@ -736,7 +739,7 @@ function schritt(i){
   fern = st.fern ? st.fern() : null; frei = 0; stimmung(); nimm(schau.daten());
   const hex = flieger.keys().next().value;
   if (istGross() && ['gross', 'daten'].includes(st.zeig)) { waehle(hex, true); zeigeA(st.zeig); }
-  else { inselA.fertig(); held = hex; wegP = null; gewaehlt = Date.now(); maleFlieger(sichtbar()); zeigeA(st.zeig); folge(true); }
+  else { inselA.fertig(); held = hex; wegP = null; gewaehlt = Date.now(); maleFlieger(); zeigeA(st.zeig); folge(true); }
   offenSeit = Date.now(); takt(); zeigeWelt();
   const b = $('schau'); setze($('schauTitel'), st.titel); setze($('schauText'), st.text); setze($('schauNr'), `Vorschau\n${i + 1} / ${L.length}`);
   const f = $('schauLauf'); f.getAnimations().forEach(a => a.cancel()); f.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: st.s * 1000, fill: 'both' });
@@ -754,7 +757,7 @@ const DEMOROUTEN = {}; let demo = null, holt = false, holZeit = 0;
 async function hole(){
   clearTimeout(holZeit); holZeit = setTimeout(hole, HOLEN); if (holt) return; holt = true; const wo0 = S.lat + '|' + S.lon, schau0 = schau;
   try {
-    const r = demo || schau ? null : await fetch(`/api/ac?lat=${S.lat}&lon=${S.lon}&dist=${Math.ceil(S.rad * 1.4 / 1.852)}`);
+    const r = demo || schau ? null : await fetch(`/api/ac?lat=${S.lat}&lon=${S.lon}&dist=${Math.ceil(Math.max(S.rad * 1.4, Math.min(S.rad * 2.8, 60)) / 1.852)}`);
     if (demo || schau0 || r.ok) { const j = schau0 ? { ac: schau0.daten() } : demo ? { ac: demo() } : await r.json(); if (schau0 === schau && wo0 === S.lat + '|' + S.lon) { nimm(j.ac); takt(); zeigeWelt(); folge(); } }
   } catch (e) { if (!(e instanceof TypeError && /fetch/i.test(e.message))) throw e; } finally { holt = false; }
 }
@@ -788,4 +791,4 @@ addEventListener('resize', () => { clearTimeout(groesse); groesse = setTimeout((
   const puls = () => { setze($('ver'), (window.VERSION || '').slice(0, 12)); fetch('/api/puls', { ...POST, body: JSON.stringify({ version: window.VERSION }) }).catch(() => {}); };
   setTimeout(puls, 4000); setInterval(puls, 30000);
 })();
-window.FF = { zeigeA, gehe, waehle, sichtbar, stufen, sonne, zustand: () => [zustand, reiter, held], kam };
+window.FF = { zeigeA, gehe, waehle, sichtbar, aufKarte, stufen, sonne, zustand: () => [zustand, reiter, held], kam };
