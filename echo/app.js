@@ -107,6 +107,8 @@ function amBoden(p, w){
   const kn = p.gs / KN; if (!w) return kn > 45 ? 'Auf der Startbahn' : kn < 3 ? 'Wartet' : 'Rollt';
   return w.weg < w.rest ? kn > 45 ? 'Startet gerade' : kn < 3 ? 'Wartet auf den Start' : 'Rollt zum Start' : kn > 45 ? 'Gerade gelandet' : 'Rollt zum Gate';
 }
+// Rollt oder wartet am Boden. Wer schneller als 45 Knoten rollt, startet oder landet gerade und zählt mit
+const parkt = p => p.boden && p.gs <= 45 * KN;
 const hoehe = (p, l) => p.boden ? 'Am Boden' : z0.format(Math.round(l.h / 10) * 10) + ' m';
 function status(p, l, w){
   if (p.boden) return amBoden(p, w);
@@ -367,7 +369,7 @@ function fuelleGross(seite){
   setze(m.children[0], r ? `${kurz} · ${nummer(p)}` : p.reg); setze(m.children[1], z0.format(p.gs * 3.6) + ' km/h');
 }
 function fuelleListe(){
-  const liste = sichtbar(); const oben = liste.filter(x => !x.p.boden).length; setze($('zahl'), String(oben)); $('zahl').hidden = !oben;
+  const liste = unterwegs(), oben = liste.length; setze($('zahl'), String(oben)); $('zahl').hidden = !oben;
   if (zustand !== 'liste') return;
   const box = $('zeilen');
   while (box.children.length > liste.length) box.lastChild.remove();
@@ -379,7 +381,9 @@ function fuelleListe(){
 }
 
 // ---------- Wer ist dran? ----------
-const sichtbar = () => [...flieger.values()].map(p => ({ p, l: lage(p) })).filter(x => schau || x.l.d <= S.rad * 1000).sort((a, b) => !!a.p.boden - !!b.p.boden || a.l.d - b.l.d);      // erst was fliegt, dann was rollt
+const sichtbar = () => [...flieger.values()].map(p => ({ p, l: lage(p) })).filter(x => schau || x.l.d <= S.rad * 1000).sort((a, b) => a.l.d - b.l.d);
+// Am Boden steht nur auf der Karte: Automatik, Liste und Wischen nehmen, was fliegt, startet oder landet
+const unterwegs = () => sichtbar().filter(x => !parkt(x.p));
 function waehle(hex, vonHand, seite = 0){
   if (vonHand) { gewaehlt = Date.now(); frei = 0; }
   if (held === hex && hex) { if (vonHand) folge(true); return; }
@@ -404,10 +408,10 @@ function waehle(hex, vonHand, seite = 0){
 function entscheide(){
   const liste = sichtbar(), jetzig = liste.find(x => x.p.hex === held);
   if (jetzig && Date.now() - gewaehlt < 60000) return liste;
-  const laut = liste.filter(x => x.l.laut).sort((a, b) => b.l.db - a.l.db)[0], best = laut || liste[0];
+  const dran = liste.filter(x => !parkt(x.p)), laut = dran.filter(x => x.l.laut).sort((a, b) => b.l.db - a.l.db)[0], best = laut || dran[0];
   if (!best) { if (held) waehle(null); else if (['karte', 'mehr', 'pille', 'gross', 'daten'].includes(zustand)) zeigeA('ruhig'); return liste; }
   // Nur wechseln, wenn es deutlich ist, sonst springt die Anzeige zwischen zwei Fliegern hin und her
-  const wechsel = !jetzig || (best.p !== jetzig.p && (jetzig.p.boden && !best.p.boden || laut ? !jetzig.l.laut || best.l.db > jetzig.l.db + 3 : best.l.d < jetzig.l.d * .75));
+  const wechsel = !jetzig || (best.p !== jetzig.p && (parkt(jetzig.p) || laut ? !jetzig.l.laut || best.l.db > jetzig.l.db + 3 : best.l.d < jetzig.l.d * .75));
   if (wechsel) waehle(best.p.hex);
   return liste;
 }
@@ -600,7 +604,14 @@ function tippen(el, los){                                 // Wischen und Tippen 
   el.addEventListener('pointerup', e => { if (!s) return; const dx = e.clientX - s.x, dy = e.clientY - s.y, g = Math.hypot(dx, dy); s = null; los(g < 16 * u ? 'tipp' : Math.abs(dx) > 50 * u && Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'links' : 'rechts') : Math.abs(dy) > 50 * u ? (dy < 0 ? 'hoch' : 'runter') : '', e); });
   el.addEventListener('pointercancel', () => { s = null; });
 }
-function blaettern(art){ if (schau) return schritt(schau.i + (art === 'links' ? 1 : -1)); const l = sichtbar(), i = l.findIndex(x => x.p.hex === held), n = l.length; if (n > 1) waehle(l[(i + (art === 'links' ? 1 : n - 1)) % n].p.hex, true, art === 'links' ? 1 : -1); }
+function fliegerBei(e, bd){                              // nächster Flieger auf der Karte unter dem Finger
+  const c = kam.ziel(), k = Math.exp(c.lk); let best = null;
+  for (const p of flieger.values()) if (p.el) { const l = lage(p), d = Math.hypot((l.x - c.cx) * k + c.fx - e.clientX, (l.y - c.cy) * k + c.fy - e.clientY); if (d < bd) { bd = d; best = p; } }
+  return best;
+}
+// Beim großen Flugzeug liegt die Karte dahinter: ein Tipp auf ein Symbol wählt diesen Flieger
+function tippKarte(art, e){ if (art !== 'tipp' || schau || !istGross() || !e) return false; const p = fliegerBei(e, 42 * u); if (!p || p.hex === held) return false; waehle(p.hex, true); return true; }
+function blaettern(art){ if (schau) return schritt(schau.i + (art === 'links' ? 1 : -1)); const l = unterwegs(), i = l.findIndex(x => x.p.hex === held), n = l.length; if (n > 1 || n && i < 0) waehle(l[art === 'links' ? (i + 1) % n : (Math.max(i, 0) + n - 1) % n].p.hex, true, art === 'links' ? 1 : -1); }
 tippen($('a'), art => {
   if ((zustand === 'fern' || istWeit()) && (art === 'links' || art === 'rechts')) return fernBlaettern(art);
   if (['liste', 'einst', 'fern'].includes(zustand)) return;
@@ -611,7 +622,7 @@ tippen($('a'), art => {
   else if (art === 'hoch') zeigeA(zustand === 'mehr' ? 'karte' : zustand === 'karte' ? heim() === 'gross' ? 'gross' : 'pille' : 'pille');
   else if (art === 'tipp' || art === 'runter') zeigeA(zustand === 'karte' ? 'mehr' : 'karte');
 });
-const aufGross = art => istWeit() && (art === 'links' || art === 'rechts') ? fernBlaettern(art) : istWeit() ? art && zeigeA(zustand === 'weit' ? 'weitdaten' : 'weit') : art === 'links' || art === 'rechts' ? blaettern(art) : art && zeigeA(zustand === 'gross' ? 'daten' : 'gross');
+const aufGross = (art, e) => tippKarte(art, e) || (istWeit() && (art === 'links' || art === 'rechts') ? fernBlaettern(art) : istWeit() ? art && zeigeA(zustand === 'weit' ? 'weitdaten' : 'weit') : art === 'links' || art === 'rechts' ? blaettern(art) : art && zeigeA(zustand === 'gross' ? 'daten' : 'gross'));
 tippen($('gross'), aufGross);
 $('zeilen').onclick = e => { const z = e.target.closest('.zeile'); if (z) { const hex = z.dataset.hex; if (hex !== held) { held = hex; wegP = null; } gewaehlt = Date.now(); frei = 0; gehe('flug'); maleFlieger(sichtbar()); folge(true); } };
 
@@ -636,8 +647,7 @@ function los(e){
   if (!finger.delete(e.pointerId) || !geste) return; if (finger.size) return packe();
   const g = geste; geste = null;
   if (g.weit < 12 * u) {
-    const c = kam.ziel(), k = Math.exp(c.lk); let best = null, bd = 60 * u;
-    for (const p of flieger.values()) if (p.el) { const l = lage(p), d = Math.hypot((l.x - c.cx) * k + c.fx - e.clientX, (l.y - c.cy) * k + c.fy - e.clientY); if (d < bd) { bd = d; best = p; } }
+    const best = fliegerBei(e, 60 * u);
     if (best) { if (zustand === 'liste' || zustand === 'einst') gehe('flug'); waehle(best.hex, true); } else if (zustand === 'liste' || zustand === 'einst') gehe('flug'); else if (zustand === 'karte') zeigeA('pille'); else if (zustand === 'pille') zeigeA('karte');
     return;
   }
