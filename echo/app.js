@@ -1,6 +1,6 @@
 import { Federn, Insel, AUF, ZU, jetzt, spieleBilder, blendeEin, blendeAus } from './feder.js';
 import { STUFEN, GLAS, kante, karten, unscharf } from './karte.js';
-import { Weltkarte, stand } from './fern.js';
+import { Weltkarte, stand, aufBahn } from './fern.js';
 import { besteRoute } from './strecke.js';
 import { Gross } from './gross.js';
 
@@ -99,6 +99,7 @@ function reise(p, l){
   const la = S.lat - l.y / 111320, lo = S.lon + l.x / (111320 * Math.cos(rad(S.lat)));
   const rest = abstand(la, lo, r.destination.lat, r.destination.lon).d, weg = abstand(r.origin.lat, r.origin.lon, la, lo).d;
   const min = rest > 300000 ? rest / 235 / 60 + 15 : p.gs > 30 ? rest / p.gs / 60 * 1.08 : null;
+  p.auf = !p.boden && (p.auf ? p.vs < 2.5 : aufBahn({ gs: p.gs, vs: p.vs, h: l.h }, rest, weg, r.destination));       // aufgesetzt, meldet aber noch Flug
   return { rest, weg, min, ganz: abstand(r.origin.lat, r.origin.lon, r.destination.lat, r.destination.lon).d, anteil: Math.max(0, Math.min(1, weg / Math.max(1, weg + rest))) };
 }
 const dauer = m => m < 60 ? `${Math.max(1, Math.round(m))} Min` : `${Math.floor(Math.round(m) / 60)} Std ${Math.round(m) % 60} Min`;
@@ -109,9 +110,9 @@ function amBoden(p, w){
 }
 // Rollt oder wartet am Boden. Wer schneller als 45 Knoten rollt, startet oder landet gerade und zählt mit
 const parkt = p => p.boden && p.gs <= 45 * KN;
-const hoehe = (p, l) => p.boden ? 'Am Boden' : z0.format(Math.round(l.h / 10) * 10) + ' m';
+const hoehe = (p, l) => p.boden || p.auf ? 'Am Boden' : z0.format(Math.round(l.h / 10) * 10) + ' m';
 function status(p, l, w){
-  if (p.boden) return amBoden(p, w);
+  if (p.boden || p.auf) return amBoden(p, w);
   const auf = p.vs > 2.5, ab = p.vs < -2.5;
   if (!w) return auf ? 'Im Steigflug' : ab ? 'Im Sinkflug' : 'Im Reiseflug';
   if (l.h < 2500 && auf) return w.weg < 80000 ? 'Gerade gestartet' : 'Im Steigflug';
@@ -120,7 +121,8 @@ function status(p, l, w){
 }
 // Haltung für das große Flugzeug. Anflug = nah am Ziel und tief, bleibt es auch, wenn der Flieger kurz waagerecht fliegt. Abflug = gerade gestartet.
 function phase(p, l, w){
-  if (p.boden) { p.anflug = false; return 'boden'; }
+  // Nach dem Aufsetzen bleiben die Klappen draußen, bis er von der Bahn rollt
+  if (p.boden || p.auf) { p.anflug = false; return w && w.weg > w.rest && p.gs > 45 * KN ? 'ausrollen' : 'boden'; }
   const nah = w ? w.rest < 22000 && l.h < 2500 : l.h < 1000 && p.vs < -2.5;
   // Fliegt er kurz vor dem Ziel ein Stück waagerecht, bleiben die Räder draußen
   if (nah && p.vs < 2.5 && (p.vs < -1.5 || p.anflug || w && w.rest < 16000 && w.weg > 40000)) { p.anflug = true; return 'anflug'; } p.anflug = false;

@@ -74,7 +74,8 @@ export class Gross {
   // Haltung nach Flugphase. Erst einfliegen lassen, dann die Klappen, dann das Fahrwerk.
   setzePhase(ph, warte){
     if (ph === this.phase && !warte) return; this.phase = ph; const c = this.el.classList; clearTimeout(this.w1); clearTimeout(this.w2);
-    for (const n of ['steigt', 'sinkt', 'anflug', 'abflug', 'boden']) c.toggle(n, ph === n);
+    for (const n of ['steigt', 'sinkt', 'anflug', 'abflug', 'boden']) c.toggle(n, ph === n || n === 'boden' && ph === 'ausrollen');
+    if (ph === 'ausrollen') { c.add('klappenRaus', 'radRaus'); return; }
     // Start: Fahrwerk und Klappen fahren schon beim Hereinfliegen ein. Steht er im Bild, ist alles drin
     if (ph === 'abflug') { if (warte) { c.add('sofort', 'klappenRaus', 'radRaus'); this.el.offsetWidth; c.remove('sofort'); }
       const kurz = warte < 4000; this.w1 = setTimeout(() => c.remove('radRaus'), (warte || 0) * (kurz ? .1 : .17)); this.w2 = setTimeout(() => c.remove('klappenRaus'), (warte || 0) * (kurz ? .22 : .36)); return; }

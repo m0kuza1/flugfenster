@@ -10,12 +10,15 @@ export function punkt(a, b, f){                          // Punkt auf der kürze
   const x = A * Math.cos(la1) * Math.cos(lo1) + B * Math.cos(la2) * Math.cos(lo2), y = A * Math.cos(la1) * Math.sin(lo1) + B * Math.cos(la2) * Math.sin(lo2);
   return { lat: grad(Math.atan2(A * Math.sin(la1) + B * Math.sin(la2), Math.hypot(x, y))), lon: grad(Math.atan2(y, x)) };
 }
+// Nach dem Aufsetzen melden viele Flieger noch 10 bis 30 Sekunden "in der Luft". Im Anflug sinkt aber jeder stetig:
+// Wer kurz vor dem Ziel langsam und tief ist und kaum noch sinkt, rollt schon auf der Bahn. 300 m Spielraum, weil die gemeldete Höhe je nach Luftdruck daneben liegt
+export const aufBahn = (l, rest, weg, ziel) => rest < 5000 && weg > rest && l.gs < 90 && l.h < (ziel.hoehe || 0) + 300 && l.vs > -1.6 && l.vs < 2.5;
 const STILL = 90000;                                     // so lange ohne Signal, dann wird geschätzt
 export function stand(f, t = Date.now()){
   const l = f.letzte, r = (l.boden ? null : besteRoute(f.route, l, f.gut)) || f.gut || null, z = r && r.destination, still = t - l.zeit > STILL;
   if (r) f.gut = r;                                      // einmal erkannt, bleibt die Strecke auch beim Kurven vor der Landung
   let ort = { lat: l.lat, lon: l.lon }, k = l.kurs, art = 'live';
-  if (l.boden) art = z && strecke(ort, z) < 15000 ? 'gelandet' : 'boden';
+  if (l.boden || z && aufBahn(l, strecke(ort, z), strecke(r.origin, ort), z)) art = z && strecke(ort, z) < 15000 ? 'gelandet' : 'boden';
   else if (still) {
     art = 'verloren';
     if (z) {

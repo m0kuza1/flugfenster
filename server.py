@@ -166,7 +166,7 @@ def route_adsbdb(cs):
         return {"iata": x.get("iata_code"), "icao": x.get("icao_code"),
                 "city": x.get("municipality"), "name": x.get("name"),
                 "country": x.get("country_name"),
-                "lat": x.get("latitude"), "lon": x.get("longitude")}
+                "lat": x.get("latitude"), "lon": x.get("longitude"), "hoehe": round((x.get("elevation") or 0) * .3048)}
     return {"iata": fr.get("callsign_iata"), "icao": fr.get("callsign_icao"), "airline": (fr.get("airline") or {}).get("name"),
             "origin": apt(fr.get("origin")), "destination": apt(fr.get("destination"))}
 
@@ -194,7 +194,7 @@ def route_vrs(cs):
             return []
         raise
     hs = [{"iata": a.get("iata") or None, "icao": a["icao"], "name": a.get("name") or "", "country": a.get("countryiso2"),
-           "city": STADT.get(a.get("iata")) or a.get("location") or a.get("name") or "", "lat": a["lat"], "lon": a["lon"]}
+           "city": STADT.get(a.get("iata")) or a.get("location") or a.get("name") or "", "lat": a["lat"], "lon": a["lon"], "hoehe": round(a.get("alt_meters") or 0)}
           for a in (d.get("_airports") or [])[:5]]
     return [{"origin": a, "destination": b} for a, b in zip(hs, hs[1:])]
 
