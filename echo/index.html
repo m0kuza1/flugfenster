@@ -158,13 +158,23 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 .fzgrid .wert b{font-size:calc(30*var(--u));line-height:1.15;overflow:hidden;text-overflow:ellipsis}
 .fzgrid .wert b.l{font-size:calc(23*var(--u))}
 .fzstatus{color:var(--grau);font-size:calc(20*var(--u))}
-#fern{position:fixed;inset:0;z-index:3;background:var(--grund);opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s .4s;overflow:hidden}
-.fernAn #fern{opacity:1;visibility:visible;transition:opacity .4s}
-#fern img,#fern svg{position:absolute;left:0;top:0;width:100%;height:100%}#fern img{transition:opacity .3s}
-#fern path{fill:none;stroke-linecap:round;stroke-linejoin:round}.fhin{stroke:var(--balken)}.frest{stroke:var(--blau);opacity:.75}
-.fpunkt{fill:var(--flaeche);stroke:var(--balken);stroke-width:calc(5*var(--u))}.fschild{fill:var(--chip)}#fern text{fill:var(--chiptext);font-weight:600;text-anchor:middle}
-#fern .fflieger path{fill:var(--navy);stroke:var(--grund);stroke-width:1.1;paint-order:stroke}#fern .fflieger.matt path{fill:var(--grau)}
-.fernAn .glas img{opacity:0!important}
+.weltk{position:fixed;inset:0;z-index:3;background:var(--grund);opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s .4s;overflow:hidden}
+.fernAn #fern,.weitAn #fernWeit{opacity:1;visibility:visible;transition:opacity .4s}
+.weltk img,.weltk svg{position:absolute;left:0;top:0;width:100%;height:100%}.weltk img{transition:opacity .3s}
+.weltk path{fill:none;stroke-linecap:round;stroke-linejoin:round}.fhin{stroke:var(--balken)}.frest{stroke:var(--blau);opacity:.75}
+.fpunkt{fill:var(--flaeche);stroke:var(--balken);stroke-width:calc(5*var(--u))}.fschild{fill:var(--chip)}.weltk text{fill:var(--chiptext);font-weight:600;text-anchor:middle}
+.weltk .fflieger path{fill:var(--navy);stroke:var(--grund);stroke-width:1.1;paint-order:stroke}.weltk .fflieger.matt path{fill:var(--grau)}
+.weitAn .weltk .fflieger path{fill:var(--gelb)}
+.fernAn .glas img,.weitAn .glas img{opacity:0!important}
+/* Verfolgter Flug: Karte oder großes Flugzeug */
+#fernWahl{position:absolute;display:none;gap:calc(12*var(--u));height:calc(66*var(--u))}.fernAn #fernWahl,.weitAn:not(.datenAn) #fernWahl{display:flex}
+.fwahl{flex:1;display:flex;padding:calc(6*var(--u));border-radius:calc(33*var(--u));background:var(--insel);box-shadow:0 calc(4*var(--u)) calc(18*var(--u)) rgba(20,23,40,.2)}
+.fwahl button{flex:1;border-radius:calc(27*var(--u));font-weight:600;font-size:calc(25*var(--u));color:var(--grau);text-align:center}.fwahl .an{background:var(--chip);color:var(--chiptext)}
+#weitZu{width:calc(66*var(--u));height:calc(66*var(--u));background:var(--insel);box-shadow:0 calc(4*var(--u)) calc(18*var(--u)) rgba(20,23,40,.2)}.fernAn #weitZu{display:none}
+/* bei allen Daten nur noch der Flieger, die Ortsschilder lägen hinter den Zahlen */
+.datenAn .weltk g:not(.fflieger),.datenAn .weltk circle{display:none}
+/* Steht er am Boden, zieht nichts vorbei */
+.boden .gwolken{display:none}.grossAn .boden .gschweb{animation:none}
 .fsub{margin-top:calc(14*var(--u));color:var(--grau);font-size:calc(25*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .karte .kopf .fzzu{align-self:flex-start;text-align:center;font-size:calc(54*var(--u))}
 #aFern .werte{grid-template-columns:repeat(3,minmax(0,1fr))}#aFern .fsub{font-size:calc(24*var(--u))}
@@ -219,7 +229,7 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 </style></head>
 <body>
 <div id="welt"><div class="punkt ich" id="ich"><svg class="ringe" viewBox="0 0 1120 1120"><circle cx="560" cy="560" r="180" opacity=".5"/><circle cx="560" cy="560" r="360" opacity=".3"/><circle cx="560" cy="560" r="550" opacity=".18"/></svg><span class="faden" id="faden"></span><span class="welle"></span><i></i></div></div>
-<div id="fern"></div>
+<div id="fern" class="weltk"></div><div id="fernWeit" class="weltk"></div>
 <div id="linie"></div>
 <div id="gross"></div>
 <div class="insel" id="a"><div class="huelle">
@@ -266,6 +276,7 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
     <button data-r="liste" aria-label="Liste"><svg viewBox="0 0 24 24"><rect class="f" x="3" y="4.5" width="18" height="6" rx="2.4"/><rect class="f" x="3" y="13.5" width="18" height="6" rx="2.4"/></svg><span id="zahl"></span></button>
     <button data-r="einst" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><path d="M3.5 7.5h8M18.500 7.500h2M3.500 16.500h2M12.500 16.500h8"/><circle class="f" cx="15" cy="7.500" r="3"/><circle class="f" cx="9" cy="16.500" r="3"/></svg></button>
   </nav>
+  <div id="fernWahl"><div class="fwahl"><button data-v="fern" type="button">Karte</button><button data-v="weit" type="button">Flugzeug</button></div><button class="fzzu" id="weitZu" type="button" aria-label="Nicht mehr verfolgen">×</button></div>
   <div id="schau"><button id="schauWeiter" type="button" aria-label="Weiter"><b id="schauTitel"></b><span id="schauText"></span></button><small id="schauNr"></small><button class="fzzu" id="schauZu" type="button" aria-label="Vorschau beenden">×</button><i id="schauLauf"></i></div>
 </div>
 <div id="fzModal" hidden>
