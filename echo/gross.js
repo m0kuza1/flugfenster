@@ -60,7 +60,10 @@ export class Gross {
   // Haltung nach Flugphase. Erst einfliegen lassen, dann die Klappen, dann das Fahrwerk.
   setzePhase(ph, warte){
     if (ph === this.phase && !warte) return; this.phase = ph; const c = this.el.classList; clearTimeout(this.w1); clearTimeout(this.w2);
-    for (const n of ['steigt', 'sinkt', 'anflug']) c.toggle(n, ph === n);
+    for (const n of ['steigt', 'sinkt', 'anflug', 'abflug']) c.toggle(n, ph === n);
+    // Start: kommt mit allem draußen herein, dann erst Fahrwerk rein, dann Klappen
+    if (ph === 'abflug') { if (warte) { c.add('sofort', 'klappenRaus', 'radRaus'); this.el.offsetWidth; c.remove('sofort'); }
+      this.w1 = setTimeout(() => c.remove('radRaus'), (warte || 0) + 700); this.w2 = setTimeout(() => c.remove('klappenRaus'), (warte || 0) + 2300); return; }
     const an = ph === 'anflug'; if (!an) { c.remove('klappenRaus', 'radRaus'); return; }
     this.w1 = setTimeout(() => c.add('klappenRaus'), warte || 0); this.w2 = setTimeout(() => c.add('radRaus'), (warte || 0) + 1500);
   }

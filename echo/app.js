@@ -102,10 +102,11 @@ function status(p, l, w){
   if (l.h < 2500 && ab) return w.rest < 60000 ? 'Landet gleich' : 'Im Sinkflug';
   return w.min == null ? `Noch ${km(w.rest)}` : w.min <= 2 ? 'Landet gleich' : `Landet in ${dauer(w.min)}`;
 }
-// Haltung für das große Flugzeug. Anflug = nah am Ziel und tief. Bleibt es, auch wenn der Flieger kurz waagerecht fliegt.
+// Haltung für das große Flugzeug. Anflug = nah am Ziel und tief, bleibt es auch, wenn der Flieger kurz waagerecht fliegt. Abflug = gerade gestartet.
 function phase(p, l, w){
   const nah = w ? w.rest < 22000 && l.h < 2500 : l.h < 1000 && p.vs < -2.5;
   if (nah && p.vs < 2.5 && (p.vs < -1.5 || p.anflug)) { p.anflug = true; return 'anflug'; } p.anflug = false;
+  if (p.vs > 2.5 && (w ? w.weg < 18000 && l.h < 2500 : l.h < 900)) return 'abflug';
   return p.vs > 2.5 ? 'steigt' : p.vs < -2.5 ? 'sinkt' : 'reise';
 }
 const setze = (el, t) => { if (el.textContent !== t) el.textContent = t; };
