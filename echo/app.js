@@ -102,6 +102,12 @@ function status(p, l, w){
   if (l.h < 2500 && ab) return w.rest < 60000 ? 'Landet gleich' : 'Im Sinkflug';
   return w.min == null ? `Noch ${km(w.rest)}` : w.min <= 2 ? 'Landet gleich' : `Landet in ${dauer(w.min)}`;
 }
+// Haltung für das große Flugzeug. Anflug = nah am Ziel und tief. Bleibt es, auch wenn der Flieger kurz waagerecht fliegt.
+function phase(p, l, w){
+  const nah = w ? w.rest < 22000 && l.h < 2500 : l.h < 1000 && p.vs < -2.5;
+  if (nah && p.vs < 2.5 && (p.vs < -1.5 || p.anflug)) { p.anflug = true; return 'anflug'; } p.anflug = false;
+  return p.vs > 2.5 ? 'steigt' : p.vs < -2.5 ? 'sinkt' : 'reise';
+}
 const setze = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 const ohneLogo = new Set();
 function logo(el, p){
@@ -329,7 +335,7 @@ const gross = new Gross($('gross'), t => FORM[form(t || '')], () => { if (istGro
 function fuelleGross(seite){
   const p = flieger.get(held); if (!p) return; const l = lage(p), r = route(p), w = reise(p, l), K = A.gross, name = typName(p) || 'Flugzeug';
   const al = gross.daten.airlines[p.cs.slice(0, 3)], airline = al && al.name || r && r.airline || (p.ownOp ? formatDesc(p.ownOp) : 'Privat'), kurz = typKurz(p) || 'Flugzeug';
-  gross.zeige({ p, l, name, von: r ? [code(r.origin), stadt(r.origin)] : [airline.slice(0, 18), 'Route unbekannt'], nach: r ? [code(r.destination), stadt(r.destination)] : [kurz, ''], anteil: w ? w.anteil : null, status: r ? status(p, l, w) : '', werte: [
+  gross.zeige({ p, l, name, von: r ? [code(r.origin), stadt(r.origin)] : [airline.slice(0, 18), 'Route unbekannt'], nach: r ? [code(r.destination), stadt(r.destination)] : [kurz, ''], anteil: w ? w.anteil : null, status: r ? status(p, l, w) : '', phase: phase(p, l, w), werte: [
     ['Entfernung', km(l.d)], ['Höhe', z0.format(Math.round(l.h / 10) * 10) + ' m'], ['Tempo', z0.format(p.gs * 3.6) + ' km/h'], [p.vs < -.5 ? 'Sinkt' : 'Steigt', (Math.abs(p.vs) < .5 ? '0' : z1.format(Math.abs(p.vs))) + ' m/s'],
     ['Ankunft, deine Zeit', w && w.min != null ? uhr(w.min) : ''], ['Noch', w ? km(w.rest) : ''], ['Strecke', w ? km(w.ganz) : ''], ['Zu sehen im', RICHT[Math.round(l.b / 45) % 8]]].filter(x => x[1]) }, seite);
   const f = $('faden'); f.style.width = (l.d * Math.exp(kam.ziel().lk)).toFixed(1) + 'px'; f.style.transform = `rotate(${(l.b - 90).toFixed(1)}deg)`;

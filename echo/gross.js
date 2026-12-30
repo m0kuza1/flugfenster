@@ -19,13 +19,13 @@ const EU = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" f
 
 export class Gross {
   constructor(el, form, hin){
-    this.el = el; this.form = form; this.daten = { airlines: {}, bilder: {}, sonder: {}, namen: {} }; this.nr = 0;
+    this.el = el; this.form = form; this.daten = { airlines: {}, bilder: {}, sonder: {}, namen: {}, teile: {} }; this.nr = 0;
     fetch('flieger/bilder.json').then(r => r.json()).then(j => { this.daten = j; this.k = null; hin(); }).catch(() => {});
     el.innerHTML = `<svg class="huegel" viewBox="0 0 1280 800" preserveAspectRatio="none"><defs>${[3, 4].map(i => `<linearGradient id="hg${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--h${i}a)"/><stop offset="1" stop-color="var(--h${i}b)"/></linearGradient>`).join('')}</defs>
       <path d="M0 560C260 470 420 560 660 566S1040 470 1280 476V800H0Z" fill="url(#hg3)"/><path d="M0 690C300 620 520 690 760 676S1100 610 1280 640V800H0Z" fill="url(#hg4)"/></svg>
       <div class="ggrund"></div><div class="gmitte"><div class="gort"><b></b><span></span></div><div class="gweg"><i><u></u></i><svg viewBox="-12 -12 24 24"><path transform="rotate(90)" d="M0-10.5C1-10.5 1.6-9 1.6-7V-2.4L10 2.6V4.8L1.6 2.4 1.2 7.2 4.2 9.4V10.8L0 9.8-4.2 10.8V9.4L-1.2 7.2-1.6 2.4-10 4.8V2.6L-1.6-2.4V-7C-1.6-9-1-10.5 0-10.5Z"/></svg><b></b></div><div class="gort nach"><b></b><span></span></div>
-      <div class="gflug"><div class="gbild"><img alt="" hidden><svg class="gtext" viewBox="0 0 2172 724"></svg><svg class="gersatz" viewBox="-12 -12 24 24" hidden><path transform="rotate(90)"/></svg></div></div><div class="gdaten"></div></div>`;
-    const f = s => el.querySelector(s); this.e = { von: f('.gort'), nach: f('.nach'), weg: f('.gweg'), daten: f('.gdaten'), bild: f('.gbild'), img: f('.gbild img'), text: f('.gtext'), ersatz: f('.gersatz') };
+      <div class="gflug"><div class="gwolken"><i></i><i></i><i></i></div><div class="gbild"><div class="gneig"><div class="gschweb"><div class="gbau"><div class="gteile unten"></div><img alt="" hidden><div class="gteile oben"></div><svg class="gtext" viewBox="0 0 2172 724"></svg></div><svg class="gersatz" viewBox="-12 -12 24 24" hidden><path transform="rotate(90)"/></svg></div></div></div></div><div class="gdaten"></div></div>`;
+    const f = s => el.querySelector(s); this.e = { von: f('.gort'), nach: f('.nach'), weg: f('.gweg'), daten: f('.gdaten'), bild: f('.gbild'), img: f('.gbau>img'), bau: f('.gbau'), neig: f('.gneig'), unten: f('.unten'), oben: f('.oben'), text: f('.gtext'), ersatz: f('.gersatz') };
   }
   // Welches Bild passt? Sonderlackierung vor Airline vor Blanko.
   waehleBild(p){
@@ -47,18 +47,36 @@ export class Gross {
   // Alle Flieger stehen mit der Unterkante knapp über der Leiste, hohe Typen werden etwas kleiner
   stelle(k){
     const [o, un] = k && this.daten.bilder[k].b || [.2, .8], h = 393 * (un - o), s = Math.min(1, 335 / h), y = 578 - 318 - 393 / 2 - (393 * un - 393 / 2) * s;
-    for (const el of [this.e.img, this.e.text]) el.style.transform = `translateY(calc(${y.toFixed(1)}*var(--u))) scale(${s.toFixed(3)})`;
+    this.e.bau.style.transform = `translateY(calc(${y.toFixed(1)}*var(--u))) scale(${s.toFixed(3)})`;
+  }
+  // Fahrwerk, Klappen und Lichter: ein Satz je Flugzeugtyp, passt unter jede Lackierung. Das Fahrwerk steckt hinter dem Rumpf, die Klappen unter dem Flügel.
+  setzeTeile(k){
+    const t = k && k.split('/')[1].replace('-100j', ''), T = t && (this.daten.teile || {})[t], e = this.e; e.unten.innerHTML = e.oben.innerHTML = ''; this.el.classList.toggle('mitRad', !!T); if (!T) return;
+    const pz = (v, g) => (v / g * 100).toFixed(3) + '%', ort = ([x, y, w, h]) => `left:${pz(x, 2172)};top:${pz(y, 724)};width:${pz(w, 2172)};height:${pz(h, 724)}`, bild = n => `<img alt="" src="flieger/teile/${t}-${n}.webp">`;
+    e.unten.innerHTML = ['bug', 'haupt'].map(n => `<div class="rad rad-${n}" style="${ort(T[n])}">${bild(n)}</div>`).join('');
+    const [x, y, w, h] = T.klappen, form = T.kante.map(([a, b]) => pz(a - x, w) + ' ' + pz(b - y, h)).join(','), punkt = (n, [a, b]) => `<i class="licht ${n}" style="left:${pz(a, 2172)};top:${pz(b, 724)}"></i>`;
+    e.oben.innerHTML = `<div class="klappe" style="${ort(T.klappen)};clip-path:polygon(${form})">${bild('klappen')}</div>` + punkt('blitz', T.spitze) + punkt('gruen', T.spitze) + punkt('rot', T.bauch) + punkt('schein', T.schein);
+  }
+  // Haltung nach Flugphase. Erst einfliegen lassen, dann die Klappen, dann das Fahrwerk.
+  setzePhase(ph, warte){
+    if (ph === this.phase && !warte) return; this.phase = ph; const c = this.el.classList; clearTimeout(this.w1); clearTimeout(this.w2);
+    for (const n of ['steigt', 'sinkt', 'anflug']) c.toggle(n, ph === n);
+    const an = ph === 'anflug'; if (!an) { c.remove('klappenRaus', 'radRaus'); return; }
+    this.w1 = setTimeout(() => c.add('klappenRaus'), warte || 0); this.w2 = setTimeout(() => c.add('radRaus'), (warte || 0) + 1500);
   }
   setzeBild(p, name, seite){
     const k = this.waehleBild(p), voll = p.hex + '|' + k + '|' + p.reg, e = this.e; if (this.k === voll) return; const neu = this.hex !== p.hex; this.k = voll; this.hex = p.hex;
     const nr = ++this.nr, box = e.bild, u = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1;
     const rein = () => { if (nr !== this.nr) return;
-      e.img.hidden = !k; e.text.style.display = k ? '' : 'none'; e.ersatz.toggleAttribute('hidden', !!k); this.stelle(k); e.text.innerHTML = k ? this.beschrifte(p, k, name) : ''; if (!k) e.ersatz.firstChild.setAttribute('d', this.form(p.typ));
-      if (neu) box.animate([{ transform: `translateX(${-(seite || 1) * 420 * u}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 900, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'both' }); else box.getAnimations().forEach(a => a.cancel());
+      e.img.hidden = !k; e.text.style.display = k ? '' : 'none'; e.ersatz.toggleAttribute('hidden', !!k); this.stelle(k); this.setzeTeile(k); e.text.innerHTML = k ? this.beschrifte(p, k, name) : ''; if (!k) e.ersatz.firstChild.setAttribute('d', this.form(p.typ));
+      // Kommt immer mit der Nase voran von links, bremst ab und federt kurz nach
+      if (neu) { const c = this.el.classList, d = seite ? 1500 : 2800; c.remove('klappenRaus', 'radRaus');
+        box.animate([{ transform: `translate(${-1300 * u}px,${70 * u}px) rotate(-5deg) scale(.86)`, opacity: 1, easing: 'cubic-bezier(.22,.5,.3,1)' }, { transform: `translate(${16 * u}px,${-5 * u}px) rotate(-.7deg) scale(1.004)`, offset: .76, easing: 'cubic-bezier(.45,0,.4,1)' }, { transform: 'none', opacity: 1 }], { duration: d, fill: 'both' }); this.setzePhase(this.soll, d - 150);
+      } else { box.getAnimations().forEach(a => a.cancel()); if (this.soll === 'anflug') this.setzePhase(this.soll, 300); }
     };
     const lade = () => { if (nr !== this.nr) return; if (!k) return rein(); const b = new Image(); b.onload = () => { if (nr === this.nr) { e.img.src = b.src; (e.img.decode ? e.img.decode() : Promise.resolve()).catch(() => {}).then(rein); } }; b.onerror = () => { if (nr === this.nr) { delete this.daten.bilder[k]; this.k = null; } }; b.src = 'flieger/' + k + '.webp'; };
     if (!neu || e.img.hidden && e.ersatz.hasAttribute('hidden')) return lade();
-    box.animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${(seite || 1) * 380 * u}px)`, opacity: 0 }], { duration: 260, easing: 'cubic-bezier(.5,0,.9,.4)', fill: 'both' }).onfinish = lade;
+    box.animate([{ transform: 'none' }, { transform: `translate(${1300 * u}px,${-60 * u}px) rotate(-4deg)` }], { duration: seite ? 320 : 620, easing: 'cubic-bezier(.55,0,.9,.5)', fill: 'both' }).onfinish = lade;
   }
   // d = { p, l, name, von: [groß, klein], nach: [groß, klein], anteil, status, werte: [[Name, Wert], …] }
   zeige(d, seite){
@@ -69,6 +87,6 @@ export class Gross {
     if (d.anteil != null) { w[0].firstChild.style.width = w[1].style.left = (6 + d.anteil * 88).toFixed(1) + '%'; }
     while (e.daten.children.length > d.werte.length) e.daten.lastChild.remove();
     d.werte.forEach(([n, v], i) => { let z = e.daten.children[i]; if (!z) { z = document.createElement('div'); z.dataset.s = ''; z.innerHTML = '<span></span><b></b>'; e.daten.append(z); } setze(z.firstChild, n); setze(z.lastChild, v); });
-    this.setzeBild(d.p, d.name, seite);
+    const wechsel = this.hex !== d.p.hex; this.soll = d.phase; this.setzeBild(d.p, d.name, seite); if (!wechsel) this.setzePhase(d.phase);
   }
 }
