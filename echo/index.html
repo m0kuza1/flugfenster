@@ -35,15 +35,15 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 .welle{position:absolute;left:calc(-90*var(--u));top:calc(-90*var(--u));width:calc(180*var(--u));height:calc(180*var(--u));border-radius:50%;border:calc(3*var(--u)) solid var(--blau);opacity:0;will-change:transform,opacity;animation:welle 4.2s cubic-bezier(.2,.6,.3,1) infinite}
 @keyframes welle{0%{transform:scale(.12);opacity:.6}100%{transform:scale(1);opacity:0}}
 .flieger{z-index:2}.flieger.held{z-index:4}
-.flieger svg{position:absolute;left:calc(-24*var(--u));top:calc(-24*var(--u));width:calc(48*var(--u));height:calc(48*var(--u));fill:var(--navy);stroke:var(--grund);stroke-width:1.1;paint-order:stroke;overflow:visible}
-.flieger .spur{position:absolute;left:calc(-2*var(--u));top:calc(12*var(--u));width:calc(4*var(--u));height:calc(74*var(--u));border-radius:4px;background:linear-gradient(rgba(62,69,168,.55),rgba(62,69,168,0))}
+.flieger svg{position:absolute;left:calc(-32*var(--u));top:calc(-32*var(--u));width:calc(64*var(--u));height:calc(64*var(--u));fill:var(--navy);stroke:var(--grund);stroke-width:1.1;paint-order:stroke;overflow:visible}
+.flieger .fein{fill:none;stroke-width:.45;stroke-opacity:.55;stroke-linecap:round}.flieger .spur{position:absolute;left:calc(-2*var(--u));top:calc(18*var(--u));width:calc(4*var(--u));height:calc(74*var(--u));border-radius:4px;background:linear-gradient(rgba(62,69,168,.55),rgba(62,69,168,0))}
 .flieger .dreh{position:absolute}
-.flieger b{position:absolute;top:calc(28*var(--u));transform:translateX(-50%);white-space:nowrap;font-weight:600;font-size:calc(20*var(--u));background:var(--flaeche);border-radius:99px;padding:calc(4*var(--u)) calc(12*var(--u))}
+.flieger b{position:absolute;top:calc(34*var(--u));transform:translateX(-50%);white-space:nowrap;font-weight:600;font-size:calc(20*var(--u));background:var(--flaeche);border-radius:99px;padding:calc(4*var(--u)) calc(12*var(--u))}
 .flieger.eng b{display:none}
 /* Rollt am Boden: kleiner, ohne Spur und Schild */
-.flieger.amBoden{z-index:1}.flieger.amBoden .gross{transform:scale(.52)}.flieger.amBoden .spur,.flieger.amBoden:not(.held) b{display:none}.flieger.amBoden.held{z-index:4}.flieger.amBoden.held .gross{transform:scale(1)}
+.flieger.amBoden{z-index:1}.flieger.amBoden .gross{transform:scale(.42)}.flieger.amBoden .spur,.flieger.amBoden:not(.held) b{display:none}.flieger.amBoden.held{z-index:4}.flieger.amBoden.held .gross{transform:scale(1)}
 .flieger .gross{transition:transform .45s cubic-bezier(.3,1.5,.5,1)}
-.flieger.held .gross{transform:scale(1.55)}.flieger.held svg{fill:var(--blau)}.flieger.held b{display:block;top:calc(44*var(--u));background:var(--chip);color:var(--chiptext);font-size:calc(24*var(--u))}
+.flieger.held .gross{transform:scale(1.4)}.flieger.held svg{fill:var(--blau)}.flieger.held b{display:block;top:calc(48*var(--u));background:var(--chip);color:var(--chiptext);font-size:calc(24*var(--u))}
 .flieger .welle{display:none;animation-duration:1.8s}.flieger.laut .welle{display:block}.flieger.laut .welle+.welle{animation-delay:.9s}
 .insel{position:fixed;left:0;top:0;width:0;height:0;z-index:5}
 .insel>*{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
@@ -71,7 +71,7 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 .haupt{flex:1;background:var(--flaeche);border-radius:calc(34*var(--u));margin:calc(18*var(--u)) 0 calc(16*var(--u));padding:calc(24*var(--u)) calc(30*var(--u));box-shadow:0 calc(8*var(--u)) calc(22*var(--u)) rgba(37,41,64,.1);display:flex;flex-direction:column;justify-content:space-between}
 .codes{display:flex;justify-content:space-between;font-weight:600;font-size:calc(118*var(--u));line-height:1.085}
 .codes.lang{font-size:calc(96*var(--u));line-height:1.33}
-.codes.ohne{font-size:calc(64*var(--u));line-height:2;white-space:nowrap}
+.codes.ohne{font-size:calc(64*var(--u));line-height:2;white-space:nowrap}.codes.laenger{font-size:calc(42*var(--u));line-height:3.05}.codes.laenger span:first-child{overflow:hidden;text-overflow:ellipsis}.codes.laenger span:last-child{display:none}
 .orte{display:flex;justify-content:space-between;color:var(--grau);font-size:calc(25*var(--u));height:calc(32*var(--u));white-space:nowrap}
 .weg{position:relative;height:calc(52*var(--u))}
 .weg i{position:absolute;left:0;top:calc(21*var(--u));width:100%;height:calc(10*var(--u));border-radius:9px;background:var(--hell);overflow:hidden}
@@ -168,11 +168,9 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 .fzstatus{color:var(--grau);font-size:calc(20*var(--u))}
 .weltk{position:fixed;inset:0;z-index:3;background:var(--grund);opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s .4s;overflow:hidden}
 .fernAn #fern,.weitAn #fernWeit{opacity:1;visibility:visible;transition:opacity .4s}
-.weltk img,.weltk svg,.weltk canvas{position:absolute;left:0;top:0;width:100%;height:100%}.weltk img,.weltk canvas{transform-origin:0 0}.weltk img{transition:opacity .3s}
-.weltk path{fill:none;stroke-linecap:round;stroke-linejoin:round}.fhin{stroke:var(--balken)}.weltk .fschein{opacity:.26}.weltk .fluecke{opacity:.42}.weltk .fzeit circle{fill:var(--insel);stroke:var(--balken);stroke-width:calc(3*var(--u))}.weltk .fzeit text{fill:var(--navy);stroke:var(--grund);stroke-width:calc(5*var(--u));paint-order:stroke;stroke-linejoin:round}.frest{stroke:var(--blau);opacity:.75}
-.fpunkt{fill:var(--flaeche);stroke:var(--balken);stroke-width:calc(5*var(--u))}.fschild{fill:var(--chip)}.weltk text{fill:var(--chiptext);font-weight:600;text-anchor:middle}
-.weltk .fflieger path{fill:var(--navy);stroke:var(--grund);stroke-width:1.1;paint-order:stroke}.weltk .fflieger.matt path{fill:var(--grau)}
-.weitAn .weltk .fflieger path{fill:var(--gelb)}
+/* Boden schräg im Raum, darüber Dunst zum Horizont, dann Strecke und Namen */
+.weltk>*{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.fboden canvas{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.fdunst{background:linear-gradient(rgba(238,240,252,.9),rgba(238,240,252,0) 50%)}[data-m=dunkel] .fdunst{background:linear-gradient(rgba(16,19,38,.85),rgba(16,19,38,0) 50%),radial-gradient(ellipse 68% 108% at 50% 45%,rgba(8,10,24,0) 35%,rgba(8,10,24,.55))}
 .fernAn .glas img,.weitAn .glas img{opacity:0!important}
 /* Verfolgter Flug: Karte oder großes Flugzeug */
 #fernWahl{position:absolute;display:none;gap:calc(12*var(--u));height:calc(66*var(--u))}.fernAn #fernWahl,.weitAn:not(.datenAn) #fernWahl{display:flex}
@@ -180,9 +178,9 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 .fwahl button{flex:1;border-radius:calc(27*var(--u));font-weight:600;font-size:calc(25*var(--u));color:var(--grau);text-align:center}.fwahl .an{background:var(--chip);color:var(--chiptext)}
 #weitZu{width:calc(66*var(--u));height:calc(66*var(--u));background:var(--insel);box-shadow:0 calc(4*var(--u)) calc(18*var(--u)) rgba(20,23,40,.2)}.fernAn #weitZu{display:none}
 /* bei allen Daten nur noch der Flieger, die Ortsschilder lägen hinter den Zahlen */
-.datenAn .weltk g:not(.fflieger),.datenAn .weltk circle{display:none}
+.datenAn .fnamen{display:none}
 /* Herangezoomt gehört der Bildschirm der Karte */
-#gross .gflug{transition:transform .6s cubic-bezier(.2,.9,.25,1),opacity .3s}.zoomAn #gross .gflug,.zoomAn #gross .huegel{opacity:0}
+#gross .gflug{transition:transform .6s cubic-bezier(.2,.9,.25,1),opacity .3s}.zoomAn #gross .gflug,.zoomAn #gross .huegel,.weitAn #gross .huegel{opacity:0}
 /* Steht er am Boden, zieht nichts vorbei */
 .boden .gwolken{display:none}/* Kein Bild zum Typ: Karte frei statt Riesen-Silhouette */.leerAn .gflug,.ohneBild .gflug{visibility:hidden}.leerAn .gflug *{animation:none!important}.leerAn:not(.datenAn) #gross .huegel{opacity:0}.grossAn .boden .gschweb{animation:none}
 .fsub{margin-top:calc(14*var(--u));color:var(--grau);font-size:calc(25*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

@@ -1,60 +1,28 @@
 // Karte als Bild: Der Standort ändert sich fast nie. Also rechnet das Gerät die Karte einmal in mehreren
 // Maßstäben aus, speichert die Bilder beim Server und verschiebt danach nur noch Bilder.
-const STIL = 2;                                          // hochzählen, wenn sich das Aussehen ändert
+import { boden, istLeer } from './grund.js';
+const STIL = 3;                                          // hochzählen, wenn sich das Aussehen ändert
 export const STUFEN = [8, 13, 20, 32, 51, 82];          // halbe Kantenlänge in km
-const HELL = { hof: '#FFFFFF', iata: '#3E45A8', land: '#F3F3FA', stadt: '#EAEAF5', gruen: '#E3EDE8', wasser: '#BFCBF4', flugh: '#D9DAF4', bahn: '#7F85D2',
-  str: '#FFFFFF', gross: '#FFFFFF', rand: '#D6D7E8', auto: '#C6C8E6', text: '#5B5E78', grenze: '#B9BBD8' };
-const DUNKEL = { hof: '#171A28', iata: '#B4B9FA', land: '#171A28', stadt: '#1D2133', gruen: '#1A2629', wasser: '#2A3668', flugh: '#2B2F52', bahn: '#9299F0', str: '#2B3047', gross: '#363C58', rand: '#1B1F30', auto: '#4A5180', text: '#A9ADCB', grenze: '#4A4F74' };
-
-export function stil(f, dunkel){
-  const F = dunkel ? DUNKEL : HELL;
-  const kl = l => ['in', ['get', 'class'], ['literal', l]];
-  const b = (a, c) => ['interpolate', ['exponential', 1.5], ['zoom'], 9, a * f, 14, c * f];
-  const name = ['coalesce', ['get', 'name:de'], ['get', 'name:latin'], ['get', 'name']];
-  const linie = (id, klassen, farbe, breite, min) => ({ id, type: 'line', source: 'o', 'source-layer': 'transportation', minzoom: min || 0, filter: kl(klassen), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': farbe, 'line-width': breite } });
-  const ort = (id, klassen, gr, font, min, max) => ({ id, type: 'symbol', source: 'o', 'source-layer': 'place', minzoom: min, maxzoom: max || 24, filter: kl(klassen),
-    layout: { 'text-field': name, 'text-font': [font], 'text-size': gr * f, 'text-max-width': 7, 'text-padding': 16 * f }, paint: { 'text-color': F.text, 'text-halo-color': F.land, 'text-halo-width': 2.5 * f } });
-  return { version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
-    sources: { o: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } },
-    layers: [
-      { id: 'bg', type: 'background', paint: { 'background-color': F.land } },
-      { id: 'stadt', type: 'fill', source: 'o', 'source-layer': 'landuse', filter: kl(['residential', 'suburb', 'neighbourhood', 'commercial', 'industrial', 'retail']), paint: { 'fill-color': F.stadt } },
-      { id: 'gruen', type: 'fill', source: 'o', 'source-layer': 'landcover', filter: kl(['wood', 'grass']), paint: { 'fill-color': F.gruen, 'fill-opacity': .8 } },
-      { id: 'flugh', type: 'fill', source: 'o', 'source-layer': 'aeroway', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': F.flugh } },
-      { id: 'wasser', type: 'fill', source: 'o', 'source-layer': 'water', paint: { 'fill-color': F.wasser } },
-      { id: 'fluss', type: 'line', source: 'o', 'source-layer': 'waterway', filter: kl(['river']), paint: { 'line-color': F.wasser, 'line-width': b(1, 5) } },
-      { id: 'grenze', type: 'line', source: 'o', 'source-layer': 'boundary', filter: ['<=', ['get', 'admin_level'], 2], paint: { 'line-color': F.grenze, 'line-width': 2.5 * f, 'line-dasharray': [4, 3] } },
-      linie('klein', ['minor'], F.str, b(.2, 2.5), 12.4), linie('mittel', ['tertiary', 'secondary'], F.str, b(.6, 5), 10.8),
-      linie('gross-r', ['primary', 'trunk'], F.rand, b(1.4, 10), 10), linie('gross', ['primary', 'trunk'], F.gross, b(.8, 7), 10),
-      linie('auto', ['motorway'], F.auto, b(2, 11)),
-      { id: 'bahn', type: 'line', source: 'o', 'source-layer': 'aeroway', filter: kl(['runway']), paint: { 'line-color': F.bahn, 'line-width': b(3, 16) } },
-      ort('viertel', ['suburb', 'town', 'village'], 20, 'Noto Sans Regular', 12.2), ort('kleinstadt', ['town'], 20, 'Noto Sans Regular', 10, 12.2),
-      ort('city', ['city'], 30, 'Noto Sans Bold', 0),
-      { id: 'iata', type: 'symbol', source: 'o', 'source-layer': 'aerodrome_label', filter: ['has', 'iata'], layout: { 'text-field': ['get', 'iata'], 'text-font': ['Noto Sans Bold'], 'text-size': 26 * f, 'text-allow-overlap': true }, paint: { 'text-color': F.iata, 'text-halo-color': F.hof, 'text-halo-width': 3 * f } }
-    ] };
-}
+const NAMEN = { hell: { text: '#4A4D68', hof: 'rgba(243,243,251,.9)', iata: '#3E45A8' }, dunkel: { text: '#E2E4FA', hof: 'rgba(14,16,34,.85)', iata: '#C3C7FF' } };
 export const kante = breitePx => Math.max(1280, Math.min(2560, Math.round(breitePx * 2 / 128) * 128));
 export const schluessel = (lat, lon, N, R, dunkel, blick = 0) => `${lat.toFixed(4)}x${lon.toFixed(4)}_${N}_${R}_s${STIL}${dunkel ? 'd' : ''}${blick ? '_g' + blick : ''}`.replace(/-/g, 'm');
-
-export async function ladeMapLibre(){
-  if (!window.maplibregl) await new Promise((ok, nein) => { const s = document.createElement('script'); s.src = 'lib/maplibre-gl.js'; s.onload = ok; s.onerror = nein; document.head.append(s); });
-}
-// Geht dem Gerät der Grafikspeicher aus, liefert die Karte ein durchsichtiges Bild ohne jede Fehlermeldung.
-// Eine echte Karte ist überall deckend, also reicht eine winzige Stichprobe.
-export function istLeer(bild){
-  const c = document.createElement('canvas'); c.width = c.height = 12; const x = c.getContext('2d'); x.drawImage(bild, 0, 0, 12, 12);
-  const d = x.getImageData(0, 0, 12, 12).data; for (let i = 3; i < d.length; i += 4) if (d[i] < 200) return true; return false;
-}
-export const speicherFrei = new Set();                   // wer eine Karte offen hält, gibt sie hier auf Zuruf frei
-// Wartet, bis alles gezeichnet ist. Verliert das Gerät dabei die Grafik, gilt der Versuch als gescheitert.
-export function gezeichnet(karte, ms){
-  return new Promise((ok, nein) => {
-    const q = karte.getCanvas(), weg = () => { clearTimeout(z); q.removeEventListener('webglcontextlost', aus); }, aus = () => { weg(); nein(new Error('Grafik verloren')); }, z = setTimeout(() => { weg(); nein(new Error('Karte lädt zu lange')); }, ms);
-    q.addEventListener('webglcontextlost', aus); karte.once('idle', () => { weg(); istLeer(q) ? nein(new Error('Karte ist leer')) : ok(); }); karte.triggerRepaint();
-  });
-}
 function lade(src){ return new Promise((ok, nein) => { const b = new Image(); b.onload = () => ok(b); b.onerror = nein; b.src = src; }); }
 
+// Namen aufs fertige Bild: Flughäfen zuerst, dann große Städte, kleine Orte nur, wo Platz ist
+async function beschrifte(b, orte, lat, lon, N, g, dunkel, blick){
+  await Promise.all(['500', '600'].map(w => document.fonts.load(w + ' 30px Muc'))).catch(() => {});
+  const x = b.getContext('2d'), f = N / 2560, F = NAMEN[dunkel ? 'dunkel' : 'hell'], z = Math.log2(g / 512), mx = (lon + 180) / 360, my = .5 - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / (2 * Math.PI), B = blick * Math.PI / 180, belegt = [];
+  x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+  for (const o of orte) {
+    if (o.art === 'viertel' && z < 11.6 || o.art === 'town' && z < 9.4) continue;
+    const dx = (o.x - mx) * g, dy = (o.y - my) * g; let py; const px = dx * Math.cos(B) + dy * Math.sin(B) + N / 2, gr = (o.art === 'city' ? 31 : o.art === 'flughafen' ? 27 : 21) * f;
+    x.font = `${o.art === 'city' || o.art === 'flughafen' ? 600 : 500} ${gr}px Muc, Barlow, sans-serif`; const w = x.measureText(o.n).width / 2; py = dy * Math.cos(B) - dx * Math.sin(B) + N / 2;
+    if (Math.abs(px - N / 2) < w + 26 * f && Math.abs(py - N / 2) < gr / 2 + 30 * f) py = N / 2 + 30 * f + gr;      // der eigene Standort sitzt in der Mitte, der Name rückt darunter
+    const q = [px - w - 14 * f, py - gr, px + w + 14 * f, py + gr];
+    if (q[0] < 0 || q[1] < 0 || q[2] > N || q[3] > N || belegt.some(k => k[0] < q[2] && k[2] > q[0] && k[1] < q[3] && k[3] > q[1])) continue; belegt.push(q);
+    x.lineWidth = 5 * f; x.strokeStyle = F.hof; x.strokeText(o.n, px, py); x.fillStyle = o.art === 'flughafen' ? F.iata : F.text; x.fillText(o.n, px, py);
+  }
+}
 // Ruft fertig(R, bild) für jede Stufe, sobald sie da ist. Vorhandene zuerst, fehlende werden gerechnet.
 // blick: Himmelsrichtung, die auf dem Bild oben liegt. Die Namen bleiben trotzdem waagerecht
 export async function karten(lat, lon, N, dunkel, blick, reihenfolge, fertig, aktuell){
@@ -62,26 +30,15 @@ export async function karten(lat, lon, N, dunkel, blick, reihenfolge, fertig, ak
   for (const R of reihenfolge) {
     try { const b = await lade('/api/karte/' + schluessel(lat, lon, N, R, dunkel, blick)); if (!aktuell()) return; if (istLeer(b)) throw 0; fertig(R, b); } catch (e) { fehlen.push(R); }
   }
-  if (!fehlen.length || !aktuell()) return;
-  await ladeMapLibre(); for (const f of speicherFrei) f();
-  const ml = window.maplibregl, el = document.createElement('div');
-  el.style.cssText = `position:fixed;left:-9999px;top:0;width:${N}px;height:${N}px`; document.body.append(el);
-  let karte;
-  try {
-    karte = new ml.Map({ container: el, style: stil(N / 2560, dunkel), center: [lon, lat], zoom: 10, interactive: false, attributionControl: false, fadeDuration: 0, pixelRatio: 1, preserveDrawingBuffer: true, maxTileCacheSize: 20 });
-    for (const R of fehlen) {
-      const mpp = 2000 * R / N;
-      karte.jumpTo({ center: [lon, lat], bearing: blick, zoom: Math.log2(40075016.686 * Math.cos(lat * Math.PI / 180) / (512 * mpp)) });
-      await gezeichnet(karte, 90000);
-      if (!aktuell()) return;
-      if (!karte.areTilesLoaded()) throw new Error('Karte unvollständig');
-      const png = await new Promise(ok => karte.getCanvas().toBlob(ok, 'image/png'));
-      const key = schluessel(lat, lon, N, R, dunkel, blick);
-      const r = await fetch('/api/karte/' + key, { method: 'POST', headers: { 'X-Flugfenster': '1' }, body: png });
-      const url = r.ok ? '/api/karte/' + key : URL.createObjectURL(png);
-      const b = await lade(url).catch(() => lade(URL.createObjectURL(png))); if (!aktuell()) return; fertig(R, b);      // konnte der Server nicht speichern, gilt das Bild trotzdem
-    }
-  } finally { if (karte) karte.remove(); el.remove(); }
+  for (const R of fehlen) {
+    if (!aktuell()) return; const g = 40075016.686 * Math.cos(lat * Math.PI / 180) / (2000 * R / N);
+    const k = await boden.male({ x: (lon + 180) / 360, y: .5 - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / (2 * Math.PI), g, w: N, h: N, f: N / 2560, blick, hell: !dunkel, tag: 0, lebt: aktuell, hinten: true, grob: true }); if (!k || !aktuell()) return;
+    await beschrifte(k.bild, k.orte, lat, lon, N, g, dunkel, blick);
+    const jpg = await new Promise(ok => k.bild.toBlob(ok, 'image/jpeg', .9)); k.bild.width = k.bild.height = 1; if (!jpg) throw new Error('Kein Speicher für die Karte');
+    // Fehlte unterwegs etwas, gilt das Bild nur bis zum nächsten Start. Ebenso, wenn der Server nicht speichern konnte
+    const key = '/api/karte/' + schluessel(lat, lon, N, R, dunkel, blick), r = k.ganz ? await fetch(key, { method: 'POST', headers: { 'X-Flugfenster': '1' }, body: jpg }).catch(() => null) : null;
+    const b = await lade(r && r.ok ? key : URL.createObjectURL(jpg)).catch(() => lade(URL.createObjectURL(jpg))); if (!aktuell()) return; fertig(R, b);
+  }
 }
 
 // Unscharfe Mini-Kopie für das Glas. Einmal gerechnet, danach nur verschoben: Milchglas ohne teuren Live-Filter.

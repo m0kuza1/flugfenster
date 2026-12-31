@@ -1030,7 +1030,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def send_png(self, bild, cache="no-cache"):
         self.send_response(200)
-        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Type", "image/jpeg" if bild.startswith(b"\xff\xd8") else "image/png")
         self.send_header("Cache-Control", cache)
         self.send_header("Content-Length", str(len(bild)))
         self.end_headers()
@@ -1052,10 +1052,10 @@ class Handler(SimpleHTTPRequestHandler):
             roh = self.rfile.read(n)
             karte = self.karte_pfad(u.path)
             if karte:
-                if not roh.startswith(b"\x89PNG"):
-                    raise ValueError("kein PNG")
-                blick = lambda n: (re.search(r"_g\d+", n) or [""])[0]
-                ort = karte.name.split("_")[0], blick(karte.name)          # Karten alter Standorte und Blickrichtungen wegräumen
+                if not roh.startswith((b"\x89PNG", b"\xff\xd8")):        # Endung bleibt .png, der Inhalt sagt, was es ist
+                    raise ValueError("kein Bild")
+                blick = lambda n: re.findall(r"_g\d+|_s\d+", n)
+                ort = karte.name.split("_")[0], blick(karte.name)          # Karten alter Standorte, Blickrichtungen und Fassungen wegräumen
                 if karte.parent.is_dir():
                     for alt in karte.parent.glob("*.png"):
                         if (alt.name.split("_")[0], blick(alt.name)) != ort:

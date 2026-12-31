@@ -18,6 +18,7 @@ Feste Werte per Link gehen auch: `?lat=13.7466&lon=100.5347&dir=90&fov=100&rad=3
 - Route: adsbdb.com und hexdb.io über das Rufzeichen. Beide kennen nur die übliche Route und liegen teils daneben. Gezeigt wird die, die zu Ort, Flugrichtung und Höhe passt, sonst „Route unbekannt“.
 - Alle 10 Sekunden neu, dazwischen werden die Positionen weitergerechnet.
 - Kleine Karte rechts: Esri World Dark Gray. Große 3D-Karte: MapLibre 4.7.1 mit OpenFreeMap-Vektorkacheln (frei, ohne Schlüssel), eigener Apple-Maps-artiger Stil in `map3d.js`, tags hell, nachts dunkel.
+- Karten der Echo-Ansicht (`echo/grund.js`): OpenFreeMap für Wasser, Orte und Straßen, Höhen aus den Terrain Tiles auf AWS (Terrarium-Format), Stadtlichter aus NASA Black Marble 2016 über GIBS. Alles frei und ohne Schlüssel. Flugzeugsymbole aus echten Maßen gezeichnet (`echo/formen.js`).
 - 3D: three.js 0.160. `view3d.js` Fensterblick, `planes3d.js` Flugzeugtypen mit Airline-Lackierung (nur Farben, keine Logos), `modelle.html` zeigt alle Modelle zum Prüfen.
 - Standard ist der Echo-Modus (leicht, ohne 3D): Fensterblick als 2D-Himmel, Karte mit MapLibre flach und leicht gekippt (`map2d.js`), Flugzeuge als Umrisse je Bauform. `?view=3d` schaltet die schwere 3D-Fassung ein (nur für starke Geräte), `?view=2d` nur den Himmel ohne Karte.
 - Ansicht oben umschalten: Auto (Fenster, wenn etwas zu hören ist, sonst nach 20 s Karte), Fenster, Karte.
