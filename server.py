@@ -7,7 +7,7 @@ keinen direkten Browser-Abruf (CORS) erlaubt:
   /api/ac?lat=..&lon=..&dist=..   Flugzeuge im Umkreis (adsb.fi, Ersatz adsb.lol, dist in Seemeilen)
   /api/route?cs=THA318            Start- und Zielflughafen (adsbdb.com)
   /api/suche?q=LH400              Flug weltweit finden (Flugnummer, Rufzeichen oder Kennzeichen), &strecke=1 sucht auf der Strecke
-  /api/strecke?von=FRA&nach=IAD   Alle Flüge, die gerade auf dieser Strecke unterwegs sind
+  /api/strecke?von=FRA&nach=IAD   Alle Flüge, die gerade auf dieser Strecke unterwegs sind (&mehr=1: auch unbekannte Rufzeichen)
   /api/flug?hex=3c6705            Position eines verfolgten Flugzeugs, egal wo
 
 Für die Echo-Ansicht (/echo/) dazu: Airline-Logos, Ortssuche, Einstellungen,
@@ -32,7 +32,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as Wartezeit
 from datetime import date
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -75,9 +75,9 @@ _fi_lock = threading.Lock()
 _fi_zuletzt = [0.0]
 
 
-def get_json(url, timeout=10):
+def get_json(url, timeout=10, versuche=3):
     fi = "opendata.adsb.fi" in url
-    for versuch in range(3 if fi else 1):
+    for versuch in range(versuche if fi else 1):
         if fi:                              # erlaubt ist 1 Abruf/s, Umkreis und verfolgter Flug teilen sich das
             with _fi_lock:
                 time.sleep(max(0, _fi_zuletzt[0] + 1.15 - time.monotonic()))
@@ -88,7 +88,7 @@ def get_json(url, timeout=10):
                 return json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             # Zu schnell gefragt: kurz warten statt gleich die Ersatzquelle zu verbrauchen (500 Abrufe am Tag)
-            if not (fi and e.code == 429 and versuch < 2):
+            if not (fi and e.code == 429 and versuch < versuche - 1):
                 raise
 
 
@@ -237,9 +237,102 @@ def fetch_route(cs):
     return {"cs": cs, "found": True, **haupt}, 600 if gestoert else None
 
 
+# ---------- Alle Flugzeuge der Welt auf einmal (OpenSky) ----------
+# Ein Abruf bringt rund 8.000 Flugzeuge und kostet 4 von 400 Punkten am Tag (ohne Konto, je Internetanschluss).
+SKY_URL = "https://opensky-network.org/api/states/all"
+_sky_lock = threading.Lock()
+_sky = {"geholt": 0.0, "stand": 0, "ac": {}, "pause": 0.0, "rest": 400}
+
+
+def welt(alter, sparsam=False):
+    """Hex zu Zustand, höchstens so viele Sekunden alt. Ohne frische Daten: leer. sparsam lässt Punkte für die Suche übrig."""
+    with _sky_lock:
+        jetzt = time.time()
+        if jetzt - _sky["geholt"] > alter and jetzt > _sky["pause"] and not (sparsam and _sky["rest"] < 100 and jetzt - _sky["geholt"] < 3600):
+            try:
+                req = urllib.request.Request(SKY_URL, headers={"User-Agent": UA, "Accept": "application/json"})
+                with urllib.request.urlopen(req, timeout=9) as r:
+                    d = json.loads(r.read())
+                    _sky["rest"] = int(r.headers.get("X-Rate-Limit-Remaining") or 400)
+                _sky.update(geholt=time.time(), stand=d["time"], ac={x[0]: x for x in d.get("states") or [] if x[1] and x[5] is not None and x[6] is not None})
+            except urllib.error.HTTPError as e:
+                warten = e.headers.get("X-Rate-Limit-Retry-After-Seconds") or ""
+                _sky["pause"] = jetzt + (min(3600, int(warten)) if e.code == 429 and warten.isdigit() else 120)
+            except Exception:
+                _sky["pause"] = jetzt + 30
+        return _sky["ac"] if time.time() - _sky["geholt"] < max(alter, 120) else {}
+
+
+def aus_sky(x):
+    """OpenSky rechnet in Metern, der Rest der App in Fuß und Knoten wie adsb.fi."""
+    fuss = lambda m: None if m is None else round(m / .3048)
+    a = {"hex": x[0], "flight": x[1].strip(), "lat": x[6], "lon": x[5], "alt_baro": "ground" if x[8] else fuss(x[7] if x[7] is not None else x[13]),
+         "alt_geom": None if x[8] else fuss(x[13]), "gs": None if x[9] is None else round(x[9] * 1.94384, 1), "track": x[10],
+         "baro_rate": None if x[11] is None else round(x[11] * 196.85), "seen_pos": max(0, round(_sky["stand"] - (x[3] or x[4]) + time.time() - _sky["geholt"], 1))}
+    return {k: v for k, v in a.items() if v is not None}
+
+
+def mit_typ(a):
+    """OpenSky nennt weder Typ noch Kennzeichen."""
+    if a.get("t") and a.get("r"):
+        return a
+    try:
+        d = cached(("typ", a["hex"]), 86400, lambda: (get_json(f"https://api.adsbdb.com/v0/aircraft/{a['hex']}", timeout=5)["response"]["aircraft"], None))
+        return {**a, "t": a.get("t") or d.get("icao_type") or "", "r": a.get("r") or d.get("registration") or ""}
+    except Exception:
+        return a
+
+
+def zusammen(*listen):
+    """Dieselbe Maschine aus mehreren Quellen: die frischeste Position zählt, Typ und Kennzeichen aus allen."""
+    alle = {}
+    for a in (a for l in listen for a in l):
+        b = alle.get(a["hex"])
+        alle[a["hex"]] = a if not b else {**a, **b} if b.get("seen_pos", 0) <= a.get("seen_pos", 0) else {**b, **a}
+    return alle
+
+
+def rufzeichen_live(cs):
+    """Viele Rufzeichen auf einmal, drei Quellen gleichzeitig. Dazu: Hat überhaupt eine geantwortet?"""
+    cs, ok = sorted(cs), []
+
+    def reihe(url):
+        funde = []
+        for i in range(0, len(cs), 80):
+            try:
+                funde += schlank(get_json(url + quote(",".join(cs[i:i + 80]), safe=","), timeout=6, versuche=1))
+                ok.append(1)
+            except Exception:
+                pass
+        return funde
+
+    def sky():
+        w, wahl = welt(45), set(cs)
+        if w:
+            ok.append(1)
+        return [aus_sky(x) for x in w.values() if x[1].strip() in wahl]
+    ex = ThreadPoolExecutor(3)
+    fi, lol, alle = ex.submit(reihe, "https://opendata.adsb.fi/api/v2/callsign/"), ex.submit(reihe, "https://api.adsb.lol/v2/callsign/"), ex.submit(sky)
+    listen = [lol.result(), alle.result()]
+    try:                                                   # adsb.fi steht oft hinter der Karte an: haben die anderen schon etwas, nicht lange warten
+        listen.append(fi.result(timeout=.7 if any(listen) else None))
+    except Wartezeit:
+        pass
+    ex.shutdown(wait=False)
+    if not ok:                                             # alle drei zu schnell gefragt oder gestört: einmal in Ruhe
+        time.sleep(1.2)
+        listen.append(reihe("https://opendata.adsb.fi/api/v2/callsign/"))
+    return zusammen(*listen), bool(ok)
+
+
 # ---------- Einen Flug weltweit verfolgen ----------
 def weltweit(art, wert):
     """art: callsign, reg oder hex. Findet adsb.fi nichts, kennt adsb.lol den Flug manchmal trotzdem."""
+    if art == "callsign":                                  # alle Quellen gleichzeitig, auch OpenSky
+        ac, ok = rufzeichen_live([wert])
+        if not ok:
+            raise RuntimeError("Flugdaten nicht erreichbar")
+        return [mit_typ(a) for a in ac.values()]
     fi = {"reg": "registration"}.get(art, art)
     geantwortet = False
     for url in (f"https://opendata.adsb.fi/api/v2/{fi}/{quote(wert)}", f"https://api.adsb.lol/v2/{art}/{quote(wert)}"):
@@ -250,7 +343,11 @@ def weltweit(art, wert):
         geantwortet = True
         if ac:
             return ac
-    if not geantwortet:
+    # OpenSky hat andere Empfänger, gerade in Asien. Beim Verfolgen reicht dafür ein Blick alle zehn Minuten.
+    w = welt(600, True) if art == "hex" else {}
+    if wert in w:
+        return [mit_typ(aus_sky(w[wert]))]
+    if not geantwortet and not w:
         raise RuntimeError("Flugdaten nicht erreichbar")
     return []
 
@@ -305,8 +402,10 @@ def suche_strecke(kuerzel, route):
     if None in (o["lat"], o["lon"], z["lat"], z["lon"]):
         return [], False
     ganz, schluss = True, time.monotonic() + 20
-    n = max(1, math.ceil(km(o["lat"], o["lon"], z["lat"], z["lon"]) / 750))
-    funde = {}
+    # nur Ziffern hieße: ein anderer Flug, der seine Nummer offen funkt
+    gut = lambda cs, a: cs[:3] in kuerzel and not cs[3:].isdigit() and a.get("alt_baro") != "ground" and passt(route, a)
+    funde = {x[0]: aus_sky(x) for x in welt(45).values() if x[1][:3] in kuerzel and gut(x[1].strip(), aus_sky(x))}
+    n = 0 if _sky["ac"] and time.time() - _sky["geholt"] < 120 else max(1, math.ceil(km(o["lat"], o["lon"], z["lat"], z["lon"]) / 750))
     for i in range(n):
         if time.monotonic() > schluss:
             ganz = False
@@ -319,8 +418,7 @@ def suche_strecke(kuerzel, route):
             continue
         for a in ac:
             cs = (a.get("flight") or "").strip()
-            # nur Ziffern hieße: ein anderer Flug, der seine Nummer offen funkt
-            if cs[:3] in kuerzel and not cs[3:].isdigit() and a.get("alt_baro") != "ground" and passt(route, a):
+            if gut(cs, a):
                 funde[a["hex"]] = a
 
     def gleiche_strecke(a):
@@ -331,7 +429,7 @@ def suche_strecke(kuerzel, route):
         return r["found"] and any((x["origin"]["icao"], x["destination"]["icao"]) == (o["icao"], z["icao"]) for x in [r, *r["andere"]])
     liste = list(funde.values())
     with ThreadPoolExecutor(4) as ex:
-        return [a for a, ja in zip(liste, ex.map(gleiche_strecke, liste)) if ja], ganz
+        return list(ex.map(mit_typ, [a for a, ja in zip(liste, ex.map(gleiche_strecke, liste)) if ja][:6])), ganz
 
 
 def suche_flug(text, strecke=False):
@@ -341,7 +439,14 @@ def suche_flug(text, strecke=False):
     nummer = re.fullmatch(r"([A-Z]{2}|[A-Z][0-9]|[0-9][A-Z])0*([1-9][0-9]{0,3})", q)
     if ("-" in roh and not nummer) or re.fullmatch(r"N[1-9][0-9]{0,4}[A-Z]{0,2}", q) and not nummer:
         reg = re.sub(r"[^A-Z0-9-]", "", roh)
-        return {"nr": reg, "route": None, "sicher": True, "ac": weltweit("reg", reg)[:1]}, None
+        ac = weltweit("reg", reg)
+        if not ac:                                         # OpenSky kennt nur den Funkcode der Maschine
+            try:
+                hx = get_json(f"https://api.adsbdb.com/v0/aircraft/{reg}", timeout=5)["response"]["aircraft"]["mode_s"].lower()
+                ac = [mit_typ(aus_sky(x)) for x in [welt(45).get(hx)] if x]
+            except Exception:
+                pass
+        return {"nr": reg, "route": None, "sicher": True, "ac": ac[:1]}, None
     # Auch so, wie die Anzeige es schreibt: KL 35G
     nummer = nummer or re.fullmatch(r"([A-Z]{2}|[A-Z][0-9]|[0-9][A-Z])0*([1-9][0-9]{0,3}[A-Z]{1,2})", q)
     if re.fullmatch(r"[A-Z]{3}[0-9][A-Z0-9]{0,4}", q):
@@ -413,61 +518,54 @@ def rufzeichen(o, z):
     return funde
 
 
-def suche_paar(von, nach):
-    """Alle Flugzeuge, die gerade von A nach B unterwegs sind: Strecke in Kreisen absuchen und mit der Liste vergleichen."""
-    ap = flughaefen({von, nach})
+def airline(icao):
+    try:
+        return cached(("firma", icao), FLUGHAFEN_TTL, lambda: (get_json(f"https://api.adsbdb.com/v0/airline/{icao}", timeout=5)["response"][0], None))
+    except Exception:
+        return {}
+
+
+def suche_paar(von, nach, mehr=False):
+    """Alle Flugzeuge, die gerade von A nach B unterwegs sind. Erst die bekannten Rufzeichen der Strecke (unter einer Sekunde),
+    mit mehr=True dazu fremde Rufzeichen derselben Airlines, die zur Strecke passen."""
+    ap = cached(("orte", von, nach), 86400, lambda: (flughaefen({von, nach}), None))
     if von not in ap or nach not in ap:
         return {"fehlt": [c for c in (von, nach) if c not in ap], "ac": []}, 3600
     o, z = ap[von], ap[nach]
     bekannt = cached(("paar", o["icao"], z["icao"]), 86400, lambda: (rufzeichen(o, z), None))
     if not bekannt:
         return {"von": o, "nach": z, "ac": [], "ganz": True, "bekannt": 0}, 3600
-    firmen, funde, fraglich = {c[:3] for c in bekannt}, {}, {}
-    n, schluss = max(1, math.ceil(km(o["lat"], o["lon"], z["lat"], z["lon"]) / 750)), time.monotonic() + 30
-    offen = [(i, 0) for i in range(n)]                     # Abschnitte; was ausfällt, kommt am Ende noch einmal dran
-    fehlt = 0
-    while offen:
-        i, mal = offen.pop(0)
-        if time.monotonic() > schluss:
-            fehlt += 1 + len(offen)
-            break
-        la, lo = zwischenpunkt(o, z, (i + .5) / n)
-        try:
-            ac = cached(("ac", round(la, 3), round(lo, 3), 250), 20, lambda: fetch_aircraft(la, lo, 250))["ac"]
-        except Exception:
-            if mal:
-                fehlt += 1
-            else:
-                offen.append((i, 1))
-                time.sleep(1.2)
-            continue
-        for a in ac:
-            cs = (a.get("flight") or "").strip()
-            if a.get("alt_baro") == "ground":             # am Start zählt mit, am Ziel ist er schon da
-                if cs in bekannt and km(o["lat"], o["lon"], a["lat"], a["lon"]) < 8:
-                    funde[a["hex"]] = a
-            elif len(cs) > 3 and passt({"origin": o, "destination": z}, a):
-                if cs in bekannt:
-                    funde[a["hex"]] = a
-                elif cs[:3] in firmen:
-                    fraglich[a["hex"]] = a
+    strecke = {"origin": o, "destination": z}
+    alle, ok = cached(("live", o["icao"], z["icao"]), 20, lambda: (rufzeichen_live(bekannt), None))
+    funde = {}
+    for h, a in alle.items():
+        # am Start zählt mit, am Ziel ist er schon da
+        if km(o["lat"], o["lon"], a["lat"], a["lon"]) < 8 if a.get("alt_baro") == "ground" else passt(strecke, a):
+            funde[h] = a
+    ziel = lambda a: km(a["lat"], a["lon"], z["lat"], z["lon"])
+    fremd = []
+    if mehr:
+        firmen = {c[:3] for c in bekannt}
+        for x in welt(60).values():
+            cs = x[1].strip()
+            if cs[:3] in firmen and len(cs) > 3 and cs not in bekannt and not x[8] and x[0] not in funde and passt(strecke, aus_sky(x)):
+                fremd.append(aus_sky(x))
+        fremd = sorted(fremd, key=ziel)[:24]
 
     def mit_route(a):
-        try:
-            r = route_zu(a["flight"].strip())
-        except Exception:
-            r = {"found": False}
-        ja = r["found"] and any((x["origin"]["icao"], x["destination"]["icao"]) == (o["icao"], z["icao"]) for x in [r, *r["andere"]])
-        if not ja and a["hex"] not in funde:
-            return None
-        cs = a["flight"].strip()
-        return {**a, "route": {"found": True, "iata": r.get("iata") if ja else None, "icao": cs, "airline": r.get("airline") if ja else None,
-                               "origin": o, "destination": z, "andere": []}}
-    ziel = lambda a: km(a["lat"], a["lon"], z["lat"], z["lon"])
-    liste = sorted(funde.values(), key=ziel) + sorted((a for h, a in fraglich.items() if h not in funde), key=ziel)[:16]
-    with ThreadPoolExecutor(4) as ex:
-        ac = [a for a in ex.map(mit_route, liste) if a]
-    return {"von": o, "nach": z, "ac": sorted(ac, key=ziel)[:20], "ganz": not fehlt, "bekannt": len(bekannt)}, 5 if fehlt else None
+        cs, r = a["flight"].strip(), {"found": False}
+        if a["hex"] not in funde:
+            try:
+                r = route_zu(cs)
+            except Exception:
+                return None
+            if not (r["found"] and any((x["origin"]["icao"], x["destination"]["icao"]) == (o["icao"], z["icao"]) for x in [r, *r["andere"]])):
+                return None
+        firma = {} if r.get("iata") else airline(cs[:3])
+        return {**mit_typ(a), "route": {"found": True, "iata": r.get("iata") or firma.get("iata") and firma["iata"] + cs[3:], "icao": cs, "airline": r.get("airline") or firma.get("name"), "origin": o, "destination": z, "andere": []}}
+    with ThreadPoolExecutor(6) as ex:
+        ac = [a for a in ex.map(mit_route, sorted(funde.values(), key=ziel)[:20] + fremd) if a]
+    return {"von": o, "nach": z, "ac": sorted(ac, key=ziel)[:20], "ganz": ok, "bekannt": len(bekannt)}, None if ok else 5
 
 
 def sauberer_flug(f):
@@ -934,7 +1032,8 @@ class Handler(SimpleHTTPRequestHandler):
                 von, nach = (re.sub(r"[^A-Z]", "", q.get(k, "").upper()) for k in ("von", "nach"))
                 if not all(re.fullmatch(r"[A-Z]{3,4}", c) for c in (von, nach)) or von == nach:
                     return self.send_json(400, {"error": "zwei Flughäfen angeben"})
-                return self.send_json(200, cached(("strecke", von, nach), 30, lambda: suche_paar(von, nach)))
+                mehr = q.get("mehr") == "1"
+                return self.send_json(200, cached(("strecke", von, nach, mehr), 20, lambda: suche_paar(von, nach, mehr)))
             if u.path == "/api/flug":
                 hx = q.get("hex", "").lower()
                 if not re.fullmatch(r"[0-9a-f~]{6,7}", hx):

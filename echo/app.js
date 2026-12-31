@@ -1,3 +1,4 @@
+import { tastatur } from './tastatur.js';
 import { Federn, Insel, AUF, ZU, jetzt, spieleBilder, blendeEin, blendeAus } from './feder.js';
 import { STUFEN, GLAS, kante, karten, unscharf } from './karte.js';
 import { Weltkarte, stand, aufBahn } from './fern.js';
@@ -582,14 +583,18 @@ function fernKarte(j, a, route, ohne = 'weg'){
 function fernZeig(teile){ $('fernTreffer').replaceChildren(...teile.map((t, i) => { if (typeof t !== 'string') return t; const d = document.createElement('div'); d.className = 'hinweis'; d.textContent = t; return d; })); offenSeit = Date.now(); }
 // Zwei Flughäfen statt einer Nummer: alle zeigen, die gerade auf der Strecke fliegen
 async function sucheStrecke(von, nach){
-  const nr = ++fernSucht, da = () => nr === fernSucht; $('nummer').blur(); fernHinweis(`Suche alle Flüge ${von} → ${nach}, das dauert bis zu 40 Sekunden …`);
+  const nr = ++fernSucht, da = () => nr === fernSucht; $('nummer').blur(); fernHinweis(`Suche alle Flüge ${von} → ${nach} …`);
+  const frag = async mehr => { const r = await fetch(`/api/strecke?von=${von}&nach=${nach}${mehr}`); if (!r.ok) throw r.status; return r.json(); };
+  let da0 = null; const zeig = (j, weg) => { fernZeig([`${weg}: ${j.ac.length === 1 ? 'ein Flug' : j.ac.length + ' Flüge'} unterwegs. Tippen zum Verfolgen.`, ...j.ac.map(a => { const n = a.route.iata || (a.flight || '').trim(); return fernKarte({ nr: n, sicher: true }, a, { ...a.route, iata: n }); })]); da0 = $('fernTreffer').firstChild; };
   try {
-    const r = await fetch(`/api/strecke?von=${von}&nach=${nach}`); if (!da()) return; if (r.status === 400) return fernHinweis('Bitte zwei verschiedene Flughäfen eingeben, z. B. FRA JFK'); if (!r.ok) throw 0;
-    const j = await r.json(); if (!da()) return; if (j.fehlt) return fernHinweis(`Den Flughafen ${j.fehlt.join(' und ')} kenne ich nicht.`);
+    const j = await frag(''); if (!da()) return; if (j.fehlt) return fernHinweis(`Den Flughafen ${j.fehlt.join(' und ')} kenne ich nicht.`);
     const weg = `${stadt(j.von)} → ${stadt(j.nach)}`; if (!j.bekannt) return fernHinweis(`${weg}: Dazu kenne ich keinen Direktflug.`);
-    if (!j.ac.length) return fernHinweis(`${weg}: Gerade ist keiner zu sehen.${j.ganz ? '' : ' Ich konnte aber nicht die ganze Strecke absuchen.'} Über dem Meer fehlt oft der Empfang.`);
-    fernZeig([`${weg}: ${j.ac.length === 1 ? 'ein Flug' : j.ac.length + ' Flüge'} unterwegs. Tippen zum Verfolgen.`, ...j.ac.map(a => { const n = a.route.iata || (a.flight || '').trim(); return fernKarte({ nr: n, sicher: true }, a, { ...a.route, iata: n }); })]);
-  } catch (e) { if (da()) fernHinweis('Die Strecke konnte ich gerade nicht absuchen, versuch es gleich nochmal.'); }
+    if (j.ac.length) zeig(j, weg);
+    // Zweiter Blick: Flüge derselben Airlines, deren Rufzeichen in keiner Liste stehen
+    const m = await frag('&mehr=1').catch(() => j); if (!da()) return;
+    if (m.ac.length > j.ac.length) { if (!da0 || da0 === $('fernTreffer').firstChild) zeig(m, weg); }
+    else if (!j.ac.length) fernHinweis(m.ganz ? `${weg}: Gerade ist keiner zu sehen. Über dem Meer und in dünn besiedelten Gegenden fehlt oft der Empfang.` : 'Flugdaten gerade nicht erreichbar, versuch es gleich nochmal.');
+  } catch (e) { if (da() && e === 400) fernHinweis('Bitte zwei verschiedene Flughäfen eingeben, z. B. FRA JFK'); else if (da() && !da0) fernHinweis('Die Strecke konnte ich gerade nicht absuchen, versuch es gleich nochmal.'); }
   finally { if (da()) { fernSucht = 0; offenSeit = Date.now(); fernAufraeumen(); } }
 }
 function fernAufraeumen(){ const k = $('fernTreffer').firstChild; setTimeout(() => { if (k && k === $('fernTreffer').firstChild && !fernSucht) $('fernTreffer').textContent = ''; }, 120000); }
@@ -608,7 +613,7 @@ async function sucheFlug(){
     if (j.sicher ? false : !j.bekannt) return fernHinweis(`Zu ${fernNr(j)} kenne ich keinen Flug. Stimmt die Nummer?`);
     const j0 = j; karte = o => fernKarte(j0, null, j0.route, o); const tipp = 'Er funkt gerade nicht: noch nicht gestartet, schon gelandet oder über dem Meer ohne Empfang.';
     if (!j.weiter) return fernZeig([karte(), tipp]);
-    fernZeig([karte('sucht'), 'Unter dieser Nummer funkt er nicht. Ich suche noch auf der Strecke, das dauert bis zu 20 Sekunden …']);
+    fernZeig([karte('sucht'), 'Unter dieser Nummer funkt er nicht. Ich suche noch auf der Strecke …']);
     j = await frag('&strecke=1'); if (!da()) return;
     if (j && j.ac.length) return fernZeig([`${fernNr(j)} funkt nicht unter dieser Nummer. ${j.ac.length === 1 ? 'Auf der Strecke fliegt gerade der hier. Ist er das?' : 'Auf der Strecke fliegen gerade diese. Welcher ist es?'}`, ...j.ac.map(a => fernKarte(j, a, j.route))]);
     fernZeig([karte(j && j.ganz ? 'weg' : 'unklar'), j && j.ganz ? tipp : 'Er funkt nicht unter dieser Nummer. Die Strecke konnte ich nicht ganz absuchen, versuch es gleich nochmal.']);
@@ -786,6 +791,8 @@ async function hole(){
     if (demo || schau0 || r.ok) { const j = schau0 ? { ac: schau0.daten() } : demo ? { ac: demo() } : await r.json(); if (schau0 === schau && wo0 === S.lat + '|' + S.lon) { nimm(j.ac); takt(); zeigeWelt(); folge(); } }
   } catch (e) { if (!(e instanceof TypeError && /fetch/i.test(e.message))) throw e; } finally { holt = false; }
 }
+// Touchgeräte bekommen die eigene Tastatur, am Rechner tippt man normal
+if (q.get('tastatur') || matchMedia('(pointer: coarse)').matches) tastatur([[$('nummer'), 'flug'], [$('ort'), 'ort']]);
 let groesse = 0;
 addEventListener('resize', () => { clearTimeout(groesse); groesse = setTimeout(() => {
   if ([$('ort'), $('nummer')].includes(document.activeElement) && innerWidth === W) return;                  // nur die Tastatur ging auf

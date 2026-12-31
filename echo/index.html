@@ -131,6 +131,11 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 #schauWeiter b{font-weight:600;font-size:calc(30*var(--u));line-height:1.15}#schauWeiter span{font-size:calc(22*var(--u));color:var(--grau);line-height:1.25}
 #schauNr{font-size:calc(20*var(--u));color:var(--grau);white-space:pre;text-align:right;line-height:1.25}
 #schauLauf{position:absolute;left:0;bottom:0;width:100%;height:calc(5*var(--u));background:var(--balken);transform-origin:0 50%;transform:scaleX(0)}
+#tastatur{position:fixed;z-index:20;left:0;right:0;bottom:0;display:flex;flex-direction:column;gap:calc(9*var(--u));padding:calc(16*var(--u)) calc(20*var(--u)) calc(18*var(--u));border-radius:calc(40*var(--u)) calc(40*var(--u)) 0 0;background:var(--insel);box-shadow:0 calc(-8*var(--u)) calc(40*var(--u)) rgba(10,12,24,.35);transform:translateY(104%);visibility:hidden;transition:transform .28s cubic-bezier(.2,.9,.25,1),visibility 0s .28s;touch-action:none;user-select:none;-webkit-user-select:none}
+#tastatur.auf{transform:none;visibility:visible;transition:transform .32s cubic-bezier(.2,.9,.25,1)}
+#tastatur div{display:flex;justify-content:center;gap:calc(9*var(--u))}#tastatur button{flex:1 1 0;max-width:calc(116*var(--u));height:calc(66*var(--u));border-radius:calc(18*var(--u));background:var(--flaeche);color:var(--navy);font-weight:600;font-size:calc(30*var(--u));display:grid;place-items:center}
+#tastatur .an{background:var(--lav)}#tastatur .neben{flex:1.4 1 0;max-width:calc(150*var(--u))}#tastatur .leer{flex:5;max-width:none}#tastatur .los{flex:2;max-width:calc(260*var(--u));background:var(--chip);color:var(--chiptext);font-size:calc(26*var(--u))}
+#tastatur svg{width:calc(38*var(--u));height:calc(38*var(--u));fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .knopf.neben{background:var(--flaeche);color:var(--navy)}
 .knopf:active{transform:scale(.95)}
 .ueb{padding:calc(20*var(--u)) calc(10*var(--u)) 0;color:var(--blau);font-size:calc(21*var(--u));text-transform:uppercase;letter-spacing:.075em}
@@ -277,7 +282,7 @@ div.treffer{opacity:.75}#fernTreffer .breit{margin:0 0 calc(14*var(--u))}#nahUeb
     <div class="ueb">Umkreis</div><div class="regler" id="rad"><button type="button" aria-label="Umkreis kleiner">−</button><div class="bahn" role="slider" tabindex="0" aria-label="Umkreis"><b></b><i><u></u></i><s></s></div><button type="button" aria-label="Umkreis größer">+</button></div>
     <div class="ueb">Blickrichtung</div><div class="regler" id="blick"><button type="button" aria-label="Weiter nach links">−</button><div class="bahn" role="slider" tabindex="0" aria-label="Blickrichtung"><b></b><i><u></u></i><s></s></div><button type="button" aria-label="Weiter nach rechts">+</button></div><div class="hinweis">Wohin schaust du, wenn du auf das Gerät guckst? Handy-Kompass in diese Richtung halten und die Gradzahl einstellen. Die Karte dreht sich mit.</div>
     <div class="ueb">Vorschau</div><button class="knopf breit" id="schauLos" type="button">Vorschau starten</button>
-    <div class="quelle">Flugdaten: adsb.fi, adsb.lol, adsbdb.com<br>Karte: © OpenStreetMap, OpenMapTiles, OpenFreeMap<br>Version <span id="ver"></span></div>
+    <div class="quelle">Flugdaten: adsb.fi, adsb.lol, OpenSky Network, adsbdb.com<br>Karte: © OpenStreetMap, OpenMapTiles, OpenFreeMap<br>Version <span id="ver"></span></div>
   </div></div>
 </div></div>
 <div id="dock">
