@@ -317,6 +317,8 @@ function zeigeA(z){
   if (z !== 'ruhig') { reiter = { pille: 'map', liste: 'liste', einst: 'einst', fern: 'liste', weit: 'liste', weitdaten: 'liste' }[z] || 'flug'; zeigeReiter(); }
   fuelle(); fuelleListe(); fuelleFern(); if (istGross(z)) fuelleGross(); offenSeit = Date.now(); document.body.classList.toggle('mehrAuf', z === 'mehr'); document.body.classList.toggle('fernAn', z === 'fern'); document.body.classList.toggle('weitAn', istWeit(z)); document.body.classList.toggle('grossAn', flach(z)); document.body.classList.toggle('datenAn', z === 'daten' || z === 'weitdaten');
   if (istWeit(z) !== istWeit(alt)) stimmung();
+  if (z !== 'fern') welt2.ruh(); if (!istWeit(z)) welt3.ruh(); if (istGross(alt) !== istGross(z)) frei = 0; zoomKlasse();
+  if (!schau) { if (fernOffen(z)) merkeAuf(true); else if (z !== 'liste' && z !== 'einst') merkeAuf(false); }
   if (alt === 'mehr') blendeAus(A.mehr, 90);
   const rein = warte => {
     if (hZ === hA) return;
@@ -401,7 +403,7 @@ function waehle(hex, vonHand, seite = 0){
   maleFlieger();
   if (panel) return folge(true);
   if (zustand === 'ruhig') return zeigeA(reiter === 'map' ? 'pille' : heim());
-  if (istGross()) { fuelleGross(seite); blendeAus(A.gross, 125); setTimeout(() => istGross() && blendeEin(A.gross, { dy: 0 }), 200); return folge(true); }
+  if (istGross()) { fuelleGross(seite); blendeAus(A.gross, 125); setTimeout(() => istGross() && blendeEin(A.gross, { dy: 0 }), 200); return folge(frei < Date.now()); }
   // Die Insel zieht sich zusammen, tauscht den Inhalt und federt wieder auf
   const z = zustand, g = formA(z), k = z === 'pille' ? { ...g, x: g.x + g.w * .16, w: g.w * .68 } : { ...g, x: g.x + (seite || 0) * -26 * u, w: g.w * .84, h: g.h * .8, r: 64 * u };
   blendeAus(z === 'pille' ? A.pille : A.karte, 125); if (z === 'mehr') blendeAus(A.mehr, 90);
@@ -429,7 +431,8 @@ function takt(){
   const liste = entscheide(); fuelle(); if (['karte', 'mehr'].includes(zustand)) weg(false); if (istGross()) fuelleGross(); fuelleListe(); fuelleFern(); maleFlieger(); stimmung();
   for (const p of flieger.values()) if (p.neu) { p.neu = false; zeigeWelt(); break; }
   // Nach einer Minute ohne Berührung zurück zum Flug. Die große Karte bleibt, wenn man sie gewählt hat.
-  if (Date.now() - offenSeit > 60000 && (['mehr', 'daten', 'liste', 'einst'].includes(zustand) || zustand === 'karte' && heim() === 'gross') && document.activeElement !== $('ort') && document.activeElement !== $('nummer') && !fernSucht && $('fzModal').hidden) gehe('flug');
+  if (Date.now() - offenSeit > 60000 && (['mehr', 'daten', 'liste', 'einst'].includes(zustand) || zustand === 'karte' && heim() === 'gross') && document.activeElement !== $('ort') && document.activeElement !== $('nummer') && !fernSucht && $('fzModal').hidden) fernAuf && fern && zustand !== 'karte' && zustand !== 'daten' && zustand !== 'mehr' ? zeigeA(fernArt()) : gehe('flug');
+  if (istWeit() && welt3.frei && Date.now() - offenSeit > 60000) welt3.zurueck(); zoomKlasse();
   if (zustand === 'weitdaten' && Date.now() - offenSeit > 60000) zeigeA('weit');
 }
 
@@ -488,7 +491,7 @@ $('fzModal').addEventListener('click', e => { if (e.target === $('fzModal')) sch
 
 // ---------- Einen Flug weltweit verfolgen ----------
 let fern = null, fernSucht = 0, fernZeit = 0, gemerkt = 0;
-const welt2 = new Weltkarte($('fern'), t => FORM[form(t || '')]), welt3 = new Weltkarte($('fernWeit'), t => FORM[form(t || '')]), FERN_HOLEN = 12000;
+const welt2 = new Weltkarte($('fern'), t => FORM[form(t || '')]), welt3 = new Weltkarte($('fernWeit'), t => FORM[form(t || '')], () => zoomKlasse()), FERN_HOLEN = 12000;
 // Verfolgten Flug als Karte ('fern') oder als großes Flugzeug ('weit') zeigen. Gemerkt auf diesem Gerät, sonst wie die normale Fluganzeige.
 let weitP = null;
 const ohneModell = f => !!gross.bereit && !gross.waehleBild(f);      // dann gibt es beim Verfolgen nur die Karte
@@ -498,18 +501,32 @@ const punktAus = a => { const alt = typeof a.alt_geom === 'number' ? a.alt_geom 
 const fernNr = f => f.nr.replace('-', '') === (f.reg || f.ac && f.ac[0] && f.ac[0].r || '-').replace('-', '') ? f.nr : f.nr.replace(/^([A-Z]{2}|[A-Z]\d|\d[A-Z])(\d+[A-Z]*)$/, '$1 $2');
 const fernText = s => ({ gelandet: 'Gelandet', boden: 'Noch am Boden', verloren: `Kein Signal seit ${dauer(s.seit)}`, geschaetzt: 'Position geschätzt' })[s.art] || (s.r ? status(s, s, s) : status(s, s, null));
 const uhr = min => new Date(Date.now() + min * 60000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-const FERN_MAX = 8, fernOffen = () => zustand === 'fern' || istWeit();
+const FERN_MAX = 8, fernOffen = (z = zustand) => z === 'fern' || istWeit(z);
+// Ein verfolgter Flug bleibt stehen, bis man selbst etwas anderes öffnet, auch nach Neustart oder Update
+let fernAuf = false; try { fernAuf = localStorage.getItem('fernAuf') === '1'; } catch (e) { /* gesperrt */ }
+function merkeAuf(an){ if (fernAuf === an || !bereitF) return; fernAuf = an; try { localStorage.setItem('fernAuf', an ? '1' : '0'); } catch (e) { /* gesperrt */ } }
+let bereitF = false;
 let ferne = [], fernLauf = 0;                              // alle verfolgten Flüge, fern ist der gerade gezeigte
 function merkeFern(){ gemerkt = Date.now(); if (!DEMO) fetch('/api/einstellungen', { ...POST, body: JSON.stringify({ fluege: ferne, flug: ferne[0] || null }) }).catch(() => {}); }
 function verfolge(a, nr, route){
   const cs = (a.flight || '').trim(), rest = ferne.filter(f => f.hex !== a.hex);
   if (rest.length >= FERN_MAX) return fernHinweis(`Du verfolgst schon ${FERN_MAX} Flüge. Lösche erst einen aus der Liste.`);
   fern = { hex: a.hex, nr, cs, reg: a.r || '', typ: a.t || '', desc: a.desc || '', route: route && route.found ? route : null, letzte: punktAus(a), geholt: Date.now() };
-  ferne = [fern, ...rest]; merkeFern(); $('fernTreffer').textContent = ''; $('nummer').value = ''; $('nummer').blur(); zeigeA(fernArt()); clearTimeout(fernZeit); fernZeit = setTimeout(holeFern, 4000);
+  ferne = [fern, ...rest]; merkeFern(); $('fernTreffer').textContent = ''; $('nummer').value = ''; $('nummer').blur(); zeigeA(fernArt()); holeSpur(fern); clearTimeout(fernZeit); fernZeit = setTimeout(holeFern, 4000);
 }
 function fernWeg(f){ ferne = ferne.filter(x => x !== f); if (fern === f) { fern = ferne[0] || null; welt2.leeren(); welt3.leeren(); } offenSeit = Date.now(); merkeFern(); fuelleFern(); }
-function fernEnde(){ const f = fern; gehe('liste'); fernWeg(f); }
-function fernBlaettern(art){ if (schau) return schritt(schau.i + (art === 'links' ? 1 : -1)); const n = ferne.length; if (n < 2) return; fern = ferne[(ferne.indexOf(fern) + (art === 'links' ? 1 : n - 1)) % n]; fuelleFern(); stimmung(); }
+function fernEnde(){ const f = fern; merkeAuf(false); gehe('liste'); fernWeg(f); }
+function fernBlaettern(art){ if (schau) return schritt(schau.i + (art === 'links' ? 1 : -1)); const n = ferne.length; if (n < 2) return; fern = ferne[(ferne.indexOf(fern) + (art === 'links' ? 1 : n - 1)) % n]; fuelleFern(); holeSpur(fern); stimmung(); }
+// Der wirklich geflogene Weg: einmal vom Server geholt, danach mit jeder Meldung weitergeschrieben. Nicht in den Einstellungen gespeichert.
+const spuren = new Map(), spurVon = f => { const k = f.hex + f.cs; if (!spuren.has(k)) spuren.set(k, { ps: [], geholt: 0 }); return spuren.get(k); };
+function spurPunkt(f, p){ const s = spurVon(f).ps, l = s[s.length - 1]; if (l && (p.zeit - l[0] < 20000 || Math.hypot(p.lat - l[1], p.lon - l[2]) < .001)) return; s.push([p.zeit, p.lat, p.lon]); if (s.length > 3000) s.splice(1, 1); }
+async function holeSpur(f){
+  const s = spurVon(f), t = Date.now(); if (schau || DEMO || t - s.geholt < (s.voll ? 2700000 : 300000)) return; s.geholt = t;
+  try {
+    const r = await fetch(`/api/spur?hex=${encodeURIComponent(f.hex)}&cs=${encodeURIComponent(f.cs)}`), j = r.ok && await r.json(); if (!j || !j.punkte.length) return;
+    const bis = j.punkte[j.punkte.length - 1][0]; s.voll = true; s.ps = [...j.punkte, ...s.ps.filter(p => p[0] > bis + 20000)]; if (f === fern) fuelleFern();
+  } catch (e) { /* dann bleibt die gerade Linie */ }
+}
 // Alle 4 Sekunden höchstens eine Abfrage: der gezeigte Flug alle 12 Sekunden, die anderen reihum
 async function holeFern(){
   clearTimeout(fernZeit); if (schau || !ferne.length) return; const lauf = ++fernLauf, t = Date.now();
@@ -520,8 +537,9 @@ async function holeFern(){
     try {
       const r = await fetch('/api/flug?hex=' + encodeURIComponent(f.hex)), a = r.ok && (await r.json()).ac[0];
       // Funkt die Maschine ein anderes Rufzeichen, ist sie schon auf dem nächsten Flug
-      if (a && (a.flight || '').trim() === f.cs) { const p = punktAus(a); if (p.zeit > f.letzte.zeit) f.letzte = p; }
+      if (a && (a.flight || '').trim() === f.cs) { const p = punktAus(a); if (p.zeit > f.letzte.zeit) { f.letzte = p; spurPunkt(f, p); } }
     } catch (e) { /* kein Netz: stand() schätzt weiter */ }
+    if (f === fern && fernOffen()) holeSpur(f);
     if (ferne.includes(f) && (Date.now() - gemerkt > 600000 || stand(f).art !== vorher)) merkeFern();      // damit ein Neustart nicht bei null anfängt
     if (!schau) fuelleFern();
   }
@@ -553,7 +571,7 @@ function fuelleFern(){
   setze(K.querySelector('.lage span'), st);
   const w = K.querySelectorAll('.wert b'), da = s.art === 'gelandet';
   wert(w[0], da || s.art === 'boden' ? 'Boden' : z0.format(Math.round(s.h / 10) * 10) + ' m', 7); wert(w[1], da ? '0 km' : s.rest != null ? km(s.rest) : '–', 7); wert(w[2], s.min != null ? uhr(s.min) : '–', 8); w[2].nextElementSibling.hidden = s.min == null;
-  welt2.zeige(fern, s, { W, H, u, dunkel, links: 720 * u, oben: 90 * u, rechts: 90 * u, unten: 260 * u });
+  welt2.zeige(fern, s, { W, H, u, dunkel, spur: spurVon(fern).ps, namen: true, zeiten: true, links: 720 * u, oben: 90 * u, rechts: 90 * u, unten: 260 * u });
 }
 // Der verfolgte Flug als großes Flugzeug: gleiche Ansicht wie beim Flug über dir, im Hintergrund die Weltkarte mit seiner Strecke
 function fuelleWeit(s){
@@ -567,7 +585,7 @@ function fuelleWeit(s){
   logo(K.children[0], p); const [o, n, m] = K.children[1].children;
   setze(o.children[0], r ? airline : nr); setze(n.children[0], s.min != null ? `Noch ${dauer(s.min)}` : s.rest != null && !unten ? `Noch ${km(s.rest)}` : unten && r ? s.art === 'gelandet' ? 'Gelandet' : 'Vor dem Start' : `${km(fernVonDir)} entfernt`); setze(n.children[1], hoehe);
   setze(m.children[0], r ? `${kurz} · ${nr}` : fern.reg); setze(m.children[1], tempo);
-  pruefeBild(); welt3.zeige(fern, s, { W, H, u, dunkel, links: 300 * u, oben: 262 * u, rechts: 180 * u, unten: H - (ohneBild ? 270 : 385) * u });
+  pruefeBild(); welt3.zeige(fern, s, { W, H, u, dunkel, spur: spurVon(fern).ps, links: 300 * u, oben: 262 * u, rechts: 180 * u, unten: H - (ohneBild ? 270 : 385) * u });
 }
 const fernHinweis = t => { const d = document.createElement('div'); d.className = 'hinweis'; d.textContent = t; $('fernTreffer').replaceChildren(d); };
 // Steht er gerade am Himmel? Das sagt das Schild rechts im Treffer.
@@ -623,8 +641,7 @@ async function sucheFlug(){
 const routeVon = a => fetch('/api/route?cs=' + encodeURIComponent((a.flight || '').trim())).then(r => r.ok ? r.json() : null).catch(() => null);
 $('nummerLos').onclick = sucheFlug; $('nummer').onkeydown = e => { offenSeit = Date.now(); if (e.key === 'Enter') { e.preventDefault(); sucheFlug(); } };
 $('fernWahl').firstElementChild.onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.v === zustand) return; if (!schau) try { localStorage.setItem('fernArt', b.dataset.v); } catch (e) { /* gesperrt */ } zeigeA(b.dataset.v); };
-$('fernZeilen').onclick = e => { const z = e.target.closest('.fzeile'); if (!z) return; if (e.target.closest('.fzzu')) return fernWeg(z._f); fern = z._f; zeigeA(fernArt()); holeFern(); };
-tippen($('fern'), art => { if (art === 'links' || art === 'rechts') fernBlaettern(art); });
+$('fernZeilen').onclick = e => { const z = e.target.closest('.fzeile'); if (!z) return; if (e.target.closest('.fzzu')) return fernWeg(z._f); fern = z._f; zeigeA(fernArt()); holeSpur(fern); holeFern(); };
 $('fernZu').onclick = $('weitZu').onclick = () => schau ? schauEnde() : fernEnde();
 
 // ---------- Finger ----------
@@ -654,7 +671,35 @@ tippen($('a'), art => {
   else if (art === 'tipp' || art === 'runter') zeigeA(zustand === 'karte' ? 'mehr' : 'karte');
 });
 const aufGross = (art, e) => tippKarte(art, e) || (istWeit() && (art === 'links' || art === 'rechts') ? fernBlaettern(art) : istWeit() ? art && zeigeA(zustand === 'weit' ? 'weitdaten' : 'weit') : art === 'links' || art === 'rechts' ? blaettern(art) : art && zeigeA(zustand === 'gross' ? 'daten' : 'gross'));
-tippen($('gross'), aufGross);
+tippen($('gross'), (art, e) => { if (kartenzug > Date.now()) return; if (art === 'tipp' && zoomAn()) { if (istWeit()) welt3.zurueck(); else { frei = 0; folge(true); zoomKlasse(); } return; } aufGross(art, e); });
+
+// ---------- Karte hinter dem Flugzeug und Weltkarte: zwei Finger zoomen, danach einer schiebt ----------
+let kartenzug = 0;                                         // bis dahin gehören die Finger der Karte, nicht dem Wischen
+const zoomAn = () => istWeit() ? !!welt3.frei : istGross() && frei > Date.now();
+function zoomKlasse(){ document.body.classList.toggle('zoomAn', zoomAn()); }      // herangezoomt macht das große Flugzeug Platz
+const nahKarte = {                                         // die Karte um dich herum, gleiche Handgriffe wie bei der Weltkarte
+  nimm(ps){ finger.clear(); ps.forEach((p, i) => finger.set('k' + i, p)); },
+  greif(ps){ this.nimm(ps); geste = { weit: 999, spur: geste ? geste.spur : [] }; packe(); }, zieh(ps){ this.nimm(ps); if (!malen) malen = requestAnimationFrame(ziehe); }, los(){ finger.clear(); const g = geste; geste = null; if (g) schwung(g); },
+  rad(x, y, f){ const c = kam.ziel(), gr = grenzen(), k = Math.exp(c.lk), lk = Math.max(gr.min, Math.min(gr.max, c.lk + Math.log(f))), k2 = Math.exp(lk); frei = Date.now() + 25000; kam.setze({ cx: (x - c.fx) / k + c.cx - (x - c.fx) / k2, cy: (y - c.fy) / k + c.cy - (y - c.fy) / k2, lk }); welt._steht = -1; zeigeWelt(); }
+};
+function kartenFinger(el, ziel, schiebt){                  // schiebt(): darf schon ein Finger allein die Karte bewegen?
+  const fi = new Map(); let an = null, start = null; const ps = () => [...fi.values()].slice(0, 2), rahmen = () => { kartenzug = Date.now() + 350; offenSeit = Date.now(); zoomKlasse(); };
+  el.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button) return; fi.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fi.size === 1) start = { x: e.clientX, y: e.clientY }; if (fi.size > 1 && ziel()) { an = an || ziel(); try { el.setPointerCapture(e.pointerId); } catch (x) { /* schon weg */ } an.greif(ps()); rahmen(); } });
+  el.addEventListener('pointermove', e => {
+    if (!fi.has(e.pointerId)) return; fi.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!an && fi.size === 1 && ziel() && schiebt() && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 12 * u) { an = ziel(); try { el.setPointerCapture(e.pointerId); } catch (x) { /* schon weg */ } an.greif(ps()); }
+    if (an) { an.zieh(ps()); rahmen(); }
+  });
+  const auf = e => { if (!fi.delete(e.pointerId) || !an) return; rahmen(); if (fi.size) return an.greif(ps()); an.los(); an = null; };
+  el.addEventListener('pointerup', auf); el.addEventListener('pointercancel', auf);
+  // Mac: scrollen oder auf dem Trackpad auf- und zuziehen
+  const um = (x, y, f) => { const z = ziel(); if (z) { offenSeit = Date.now(); z.rad(x, y, f); zoomKlasse(); } };
+  el.addEventListener('wheel', e => { e.preventDefault(); um(e.clientX, e.clientY, Math.exp(-Math.max(-60, Math.min(60, e.deltaY * (e.deltaMode ? 20 : 1))) * (e.ctrlKey ? .012 : .004))); }, { passive: false });
+  let sc = 1; el.addEventListener('gesturestart', e => { e.preventDefault(); sc = 1; }); el.addEventListener('gesturechange', e => { e.preventDefault(); if (!fi.size) um(e.clientX, e.clientY, e.scale / sc); sc = e.scale; });
+}
+kartenFinger($('fern'), () => zustand === 'fern' && welt2, () => true);
+kartenFinger($('gross'), () => zustand === 'weit' ? welt3 : zustand === 'gross' && !schau ? nahKarte : null, () => zoomAn());
+welt.addEventListener('wheel', e => { e.preventDefault(); offenSeit = Date.now(); nahKarte.rad(e.clientX, e.clientY, Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? .012 : .004))); }, { passive: false });
 $('zeilen').onclick = e => { const z = e.target.closest('.zeile'); if (z) { const hex = z.dataset.hex; if (hex !== held) { held = hex; wegP = null; } gewaehlt = Date.now(); frei = 0; gehe('flug'); maleFlieger(); folge(true); } };
 
 function griff(){ const f = [...finger.values()], m = { x: f.reduce((s, a) => s + a.x, 0) / f.length, y: f.reduce((s, a) => s + a.y, 0) / f.length }; return { ...m, w: f.length > 1 ? Math.hypot(f[0].x - f[1].x, f[0].y - f[1].y) : 0 }; }
@@ -682,7 +727,10 @@ function los(e){
     if (best) { if (zustand === 'liste' || zustand === 'einst') gehe('flug'); waehle(best.hex, true); } else if (zustand === 'liste' || zustand === 'einst') gehe('flug'); else if (zustand === 'karte') zeigeA('pille'); else if (zustand === 'pille') zeigeA('karte');
     return;
   }
-  const a = g.spur[0], b = g.spur[g.spur.length - 1];     // Schwung mitnehmen
+  schwung(g);
+}
+function schwung(g){                                       // Schwung mitnehmen
+  const a = g.spur[0], b = g.spur[g.spur.length - 1];
   if (a && b && b.t - a.t > 8 && performance.now() - b.t < 80) { const f = 160 / (b.t - a.t); fahre({ cx: b.cx + (b.cx - a.cx) * f, cy: b.cy + (b.cy - a.cy) * f, lk: b.lk }, { resp: .6, damp: 1 }); }
   else { welt._steht = -1; zeigeWelt(); }
 }
@@ -812,6 +860,7 @@ addEventListener('resize', () => { clearTimeout(groesse); groesse = setTimeout((
   inselA.nach(formA('ruhig'), AUF); blendeEin(A.ruhig, { warte: 150, dy: 0 });
   ladeKarten(); hole(); setInterval(takt, 1000); zeigeWelt();
   ferne = Array.isArray(S.fluege) ? S.fluege : S.flug ? [S.flug] : []; fern = ferne[0] || null; holeFern();                  // nach einem Neustart weiter verfolgen
+  setTimeout(() => { bereitF = true; if (fernAuf && fern && !schau && !fernOffen()) { zeigeA(fernArt()); holeSpur(fern); } else if (!fern) merkeAuf(false); }, 1800);
   if (q.has('vorschau')) setTimeout(schauStart, 1500);
   // Lebenszeichen: Daran erkennt der Wächter, dass eine neue Version wirklich läuft
   const abgleich = async () => {                         // aus der Ferne geänderte Werte übernehmen

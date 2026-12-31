@@ -325,6 +325,49 @@ def rufzeichen_live(cs):
     return zusammen(*listen), bool(ok)
 
 
+def ohne_spruenge(ps):
+    """Gestörtes GPS (Schwarzes Meer, Kaukasus, Baltikum) versetzt Flieger um Hunderte Kilometer. Solche Stücke erkennt man am
+    unmöglichen Tempo beim Zurückspringen und lässt sie weg, die Karte zeigt dort dann nur die vermutete Linie."""
+    def sprung(a, b):
+        d = km(a[1], a[2], b[1], b[2])
+        return d > 20 and d / max(1, (b[0] - a[0]) / 1000) > .5              # über 1.800 km/h
+    teile = [[]]
+    for p in ps:
+        if teile[-1] and (p[0] - teile[-1][-1][0] > 1080000 or sprung(teile[-1][-1], p)):
+            teile.append([])
+        teile[-1].append(p)
+    while len(teile) > 2:
+        kante = [sprung(a[-1], b[0]) for a, b in zip(teile, teile[1:])]
+        beide = [i for i in range(1, len(teile) - 1) if kante[i - 1] and kante[i]]
+        eine = [i if i else 1 for i, k in enumerate(kante) if k]             # Start und jetzige Position gelten als richtig
+        if not beide and not eine:
+            break
+        teile.pop((beide or eine)[0])
+    return [p for t in teile for p in t]
+
+
+def spur(hx, cs):
+    """Der wirklich geflogene Weg seit dem Start: [Zeit in ms, Breite, Länge]. Kostet 4 von 400 Punkten am Tag, darum lange gemerkt."""
+    if time.time() < _spur_pause[0]:
+        return [], 60
+    try:
+        req = urllib.request.Request(f"https://opensky-network.org/api/tracks/all?icao24={hx}&time=0", headers={"User-Agent": UA, "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            d = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        if e.code == 429:
+            _spur_pause[0] = time.time() + 900
+        return [], 600
+    except Exception:
+        return [], 60
+    if (d.get("callsign") or "").strip() != cs:              # noch der vorige Flug dieser Maschine
+        return [], 600
+    return ohne_spruenge([[int(p[0] * 1000), p[1], p[2]] for p in d.get("path") or [] if p[0] and p[1] is not None and p[2] is not None]), 1800
+
+
+_spur_pause = [0.0]
+
+
 # ---------- Einen Flug weltweit verfolgen ----------
 def weltweit(art, wert):
     """art: callsign, reg oder hex. Findet adsb.fi nichts, kennt adsb.lol den Flug manchmal trotzdem."""
@@ -1039,6 +1082,11 @@ class Handler(SimpleHTTPRequestHandler):
                 if not re.fullmatch(r"[0-9a-f~]{6,7}", hx):
                     return self.send_json(400, {"error": "ICAO-Code fehlt"})
                 return self.send_json(200, cached(("flug", hx), 8, lambda: ({"ac": weltweit("hex", hx)[:1]}, None)))
+            if u.path == "/api/spur":
+                hx, cs = q.get("hex", "").lower(), q.get("cs", "").upper()
+                if not re.fullmatch(r"[0-9a-f]{6}", hx) or not re.fullmatch(r"[A-Z0-9]{2,8}", cs):
+                    return self.send_json(400, {"error": "ICAO-Code und Rufzeichen angeben"})
+                return self.send_json(200, {"punkte": cached(("spur", hx, cs), 1800, lambda: spur(hx, cs))})
             if u.path == "/api/status":
                 return self.send_json(200, {"version": VERSION, "puls": PULS})
             if u.path == "/api/einstellungen":

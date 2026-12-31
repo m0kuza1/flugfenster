@@ -168,8 +168,8 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 .fzstatus{color:var(--grau);font-size:calc(20*var(--u))}
 .weltk{position:fixed;inset:0;z-index:3;background:var(--grund);opacity:0;visibility:hidden;transition:opacity .4s,visibility 0s .4s;overflow:hidden}
 .fernAn #fern,.weitAn #fernWeit{opacity:1;visibility:visible;transition:opacity .4s}
-.weltk img,.weltk svg{position:absolute;left:0;top:0;width:100%;height:100%}.weltk img{transition:opacity .3s}
-.weltk path{fill:none;stroke-linecap:round;stroke-linejoin:round}.fhin{stroke:var(--balken)}.frest{stroke:var(--blau);opacity:.75}
+.weltk img,.weltk svg,.weltk canvas{position:absolute;left:0;top:0;width:100%;height:100%}.weltk img,.weltk canvas{transform-origin:0 0}.weltk img{transition:opacity .3s}
+.weltk path{fill:none;stroke-linecap:round;stroke-linejoin:round}.fhin{stroke:var(--balken)}.weltk .fschein{opacity:.26}.weltk .fluecke{opacity:.42}.weltk .fzeit circle{fill:var(--insel);stroke:var(--balken);stroke-width:calc(3*var(--u))}.weltk .fzeit text{fill:var(--navy);stroke:var(--grund);stroke-width:calc(5*var(--u));paint-order:stroke;stroke-linejoin:round}.frest{stroke:var(--blau);opacity:.75}
 .fpunkt{fill:var(--flaeche);stroke:var(--balken);stroke-width:calc(5*var(--u))}.fschild{fill:var(--chip)}.weltk text{fill:var(--chiptext);font-weight:600;text-anchor:middle}
 .weltk .fflieger path{fill:var(--navy);stroke:var(--grund);stroke-width:1.1;paint-order:stroke}.weltk .fflieger.matt path{fill:var(--grau)}
 .weitAn .weltk .fflieger path{fill:var(--gelb)}
@@ -181,6 +181,8 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 #weitZu{width:calc(66*var(--u));height:calc(66*var(--u));background:var(--insel);box-shadow:0 calc(4*var(--u)) calc(18*var(--u)) rgba(20,23,40,.2)}.fernAn #weitZu{display:none}
 /* bei allen Daten nur noch der Flieger, die Ortsschilder lägen hinter den Zahlen */
 .datenAn .weltk g:not(.fflieger),.datenAn .weltk circle{display:none}
+/* Herangezoomt gehört der Bildschirm der Karte */
+#gross .gflug{transition:transform .6s cubic-bezier(.2,.9,.25,1),opacity .3s}.zoomAn #gross .gflug,.zoomAn #gross .huegel{opacity:0}
 /* Steht er am Boden, zieht nichts vorbei */
 .boden .gwolken{display:none}/* Kein Bild zum Typ: Karte frei statt Riesen-Silhouette */.leerAn .gflug,.ohneBild .gflug{visibility:hidden}.leerAn .gflug *{animation:none!important}.leerAn:not(.datenAn) #gross .huegel{opacity:0}.grossAn .boden .gschweb{animation:none}
 .fsub{margin-top:calc(14*var(--u));color:var(--grau);font-size:calc(25*var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
