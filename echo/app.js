@@ -144,7 +144,7 @@ function logo(el, p){
 // ---------- Karte und Kamera ----------
 const welt = $('welt'), ich = $('ich'), stufen = new Map();
 const kam = new Federn({ cx: 0, cy: 0, lk: Math.log(.03), fx: W / 2, fy: H / 2 });
-let frei = 0, N = kante(W), kartenLauf = 0, kamEnde = 0;
+let frei = 0, N = kante(W), kartenLauf = 0, kartenFehler = 0, kamEnde = 0;
 const RUHE = [0, .1, .25, .5, .9, 1.6, 2.6, 15, 30];       // Zeitpunkte der Bewegung zwischen zwei Datenabrufen (s)
 const bild = (c, p) => { const k = Math.exp(c.lk); return `translate(${((p.x - c.cx) * k + c.fx).toFixed(2)}px,${((p.y - c.cy) * k + c.fy).toFixed(2)}px)`; };
 const bildStufe = (c, R, kl = N, ox = 0, oy = 0) => { const k = Math.exp(c.lk), s = k * 2000 * R / kl; return `translate(${((-R * 1000 - c.cx) * k + c.fx - ox).toFixed(2)}px,${((-R * 1000 - c.cy) * k + c.fy - oy).toFixed(2)}px) scale(${s.toFixed(5)})`; };
@@ -224,8 +224,13 @@ function ladeKarten(wechsel){
     nach ? nach[1].after(b) : welt.prepend(b); stufen.set(R, b);
     for (const g of glaeser) { const i = new Image(); i.src = url; g.b.set(R, i); g.el.append(i); }
     welt._steht = -1; zeigeWelt();
-  }, da).then(() => da() && karten(S.lat, S.lon, N, !m, S.blick, STUFEN, () => {}, da))            // andere Darstellung schon mal vorbereiten
-    .catch(e => { console.warn('Karte', e); if (da()) setTimeout(() => da() && ladeKarten(true), 120000); });
+  }, da).then(() => { kartenFehler = 0; return da() && karten(S.lat, S.lon, N, !m, S.blick, STUFEN, () => {}, da); })            // andere Darstellung schon mal vorbereiten
+    .catch(e => {
+      console.warn('Karte', e); if (!da()) return; const n = kartenFehler++;
+      // Dreimal gescheitert und noch gar keine Karte da: Seite einmal frisch starten, das räumt den Grafikspeicher auf. Höchstens alle 30 Minuten
+      if (n >= 2 && !stufen.size && navigator.onLine && Date.now() - (+localStorage.kartenNeustart || 0) > 1800000) { localStorage.kartenNeustart = Date.now(); return location.reload(); }
+      setTimeout(() => da() && ladeKarten(true), [4000, 15000, 60000][n] || 120000);
+    });
 }
 // Hell oder dunkel, automatisch nach Sonnenstand am Standort
 function sonne(d = new Date(), ort = S){

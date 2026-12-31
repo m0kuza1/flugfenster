@@ -39,6 +39,20 @@ export const schluessel = (lat, lon, N, R, dunkel, blick = 0) => `${lat.toFixed(
 export async function ladeMapLibre(){
   if (!window.maplibregl) await new Promise((ok, nein) => { const s = document.createElement('script'); s.src = 'lib/maplibre-gl.js'; s.onload = ok; s.onerror = nein; document.head.append(s); });
 }
+// Geht dem Gerät der Grafikspeicher aus, liefert die Karte ein durchsichtiges Bild ohne jede Fehlermeldung.
+// Eine echte Karte ist überall deckend, also reicht eine winzige Stichprobe.
+export function istLeer(bild){
+  const c = document.createElement('canvas'); c.width = c.height = 12; const x = c.getContext('2d'); x.drawImage(bild, 0, 0, 12, 12);
+  const d = x.getImageData(0, 0, 12, 12).data; for (let i = 3; i < d.length; i += 4) if (d[i] < 200) return true; return false;
+}
+export const speicherFrei = new Set();                   // wer eine Karte offen hält, gibt sie hier auf Zuruf frei
+// Wartet, bis alles gezeichnet ist. Verliert das Gerät dabei die Grafik, gilt der Versuch als gescheitert.
+export function gezeichnet(karte, ms){
+  return new Promise((ok, nein) => {
+    const q = karte.getCanvas(), weg = () => { clearTimeout(z); q.removeEventListener('webglcontextlost', aus); }, aus = () => { weg(); nein(new Error('Grafik verloren')); }, z = setTimeout(() => { weg(); nein(new Error('Karte lädt zu lange')); }, ms);
+    q.addEventListener('webglcontextlost', aus); karte.once('idle', () => { weg(); istLeer(q) ? nein(new Error('Karte ist leer')) : ok(); }); karte.triggerRepaint();
+  });
+}
 function lade(src){ return new Promise((ok, nein) => { const b = new Image(); b.onload = () => ok(b); b.onerror = nein; b.src = src; }); }
 
 // Ruft fertig(R, bild) für jede Stufe, sobald sie da ist. Vorhandene zuerst, fehlende werden gerechnet.
@@ -46,10 +60,10 @@ function lade(src){ return new Promise((ok, nein) => { const b = new Image(); b.
 export async function karten(lat, lon, N, dunkel, blick, reihenfolge, fertig, aktuell){
   const fehlen = [];
   for (const R of reihenfolge) {
-    try { const b = await lade('/api/karte/' + schluessel(lat, lon, N, R, dunkel, blick)); if (!aktuell()) return; fertig(R, b); } catch (e) { fehlen.push(R); }
+    try { const b = await lade('/api/karte/' + schluessel(lat, lon, N, R, dunkel, blick)); if (!aktuell()) return; if (istLeer(b)) throw 0; fertig(R, b); } catch (e) { fehlen.push(R); }
   }
   if (!fehlen.length || !aktuell()) return;
-  await ladeMapLibre();
+  await ladeMapLibre(); for (const f of speicherFrei) f();
   const ml = window.maplibregl, el = document.createElement('div');
   el.style.cssText = `position:fixed;left:-9999px;top:0;width:${N}px;height:${N}px`; document.body.append(el);
   let karte;
@@ -58,14 +72,14 @@ export async function karten(lat, lon, N, dunkel, blick, reihenfolge, fertig, ak
     for (const R of fehlen) {
       const mpp = 2000 * R / N;
       karte.jumpTo({ center: [lon, lat], bearing: blick, zoom: Math.log2(40075016.686 * Math.cos(lat * Math.PI / 180) / (512 * mpp)) });
-      await new Promise((ok, nein) => { const z = setTimeout(() => nein(new Error('Karte lädt zu lange')), 90000); karte.once('idle', () => { clearTimeout(z); ok(); }); karte.triggerRepaint(); });
+      await gezeichnet(karte, 90000);
       if (!aktuell()) return;
       if (!karte.areTilesLoaded()) throw new Error('Karte unvollständig');
       const png = await new Promise(ok => karte.getCanvas().toBlob(ok, 'image/png'));
       const key = schluessel(lat, lon, N, R, dunkel, blick);
       const r = await fetch('/api/karte/' + key, { method: 'POST', headers: { 'X-Flugfenster': '1' }, body: png });
       const url = r.ok ? '/api/karte/' + key : URL.createObjectURL(png);
-      const b = await lade(url); if (!aktuell()) return; fertig(R, b);
+      const b = await lade(url).catch(() => lade(URL.createObjectURL(png))); if (!aktuell()) return; fertig(R, b);      // konnte der Server nicht speichern, gilt das Bild trotzdem
     }
   } finally { if (karte) karte.remove(); el.remove(); }
 }

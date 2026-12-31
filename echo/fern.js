@@ -1,6 +1,6 @@
 // Einen Flug weltweit verfolgen: Rechnen und Strecke zeichnen. Die Weltkarte wird je Flug einmal als Bild
 // gerechnet, danach bewegt sich nur noch der Flieger. So bleibt es auch auf dem Echo leicht.
-import { stil, ladeMapLibre } from './karte.js';
+import { stil, ladeMapLibre, gezeichnet, speicherFrei } from './karte.js';
 import { strecke, kurs, besteRoute } from './strecke.js';
 const rad = d => d * Math.PI / 180, grad = r => r * 180 / Math.PI;
 
@@ -56,7 +56,8 @@ const mitteVon = ps => { const m = { x: ps.reduce((s, p) => s + p.x, 0) / ps.len
 // Zwei Lagen Bild: unten die ganze Strecke, darüber der scharfe Ausschnitt, sobald man herangeht.
 // grund = Blick auf die ganze Strecke, frei = selbst gewählter Blick, sicht = was gerade gilt
 export class Weltkarte {
-  constructor(el, form, beiFrei){ this.el = el; this.form = form; this.beiFrei = beiFrei || (() => {}); this.bild = null; this.lauf = 0; this.key = ''; el.innerHTML = '<svg></svg>'; this.svg = el.querySelector('svg'); }
+  constructor(el, form, beiFrei){ this.el = el; this.form = form; this.beiFrei = beiFrei || (() => {}); this.bild = null; this.lauf = 0; this.key = ''; el.innerHTML = '<svg></svg>'; this.svg = el.querySelector('svg'); speicherFrei.add(() => this._gibFrei()); }
+  _gibFrei(){ clearTimeout(this.freiZ); if (this.rechnet) return; if (this.karte) { this.karte.weg(); this.karte = null; } }      // das fertige Bild bleibt stehen
   leeren(){ this.ruh(); this.lauf++; this.key = ''; this.grund = this.sicht = null; if (this.bild) { URL.revokeObjectURL(this.bild.src); this.bild.remove(); this.bild = null; } this.svg.innerHTML = ''; }
   async zeige(f, s, m){                                  // m: {W, H, u, dunkel, links, oben, rechts, unten, spur, namen, zeiten}
     const o = s.r && s.r.origin, z = s.r && s.r.destination, spur = m.spur && m.spur.length > 1 ? m.spur : null, flug = f.hex + f.nr;
@@ -95,7 +96,7 @@ export class Weltkarte {
   async _rechne(cx, cy, zoom, m, lauf){
     await ladeMapLibre(); if (lauf !== this.lauf) return; const v = { cx, cy, g: 512 * 2 ** zoom }, karte = this._karte(v, m, false);
     try {
-      await new Promise((ok, nein) => { const t = setTimeout(() => nein(new Error('Karte lädt zu lange')), 60000); karte.once('idle', () => { clearTimeout(t); ok(); }); });
+      await gezeichnet(karte, 60000);
       const echt = this._echt(karte, v), blob = await new Promise(ok => karte.getCanvas().toBlob(ok, 'image/png')); if (lauf !== this.lauf) return;
       const b = new Image(); b.src = URL.createObjectURL(blob); await b.decode(); if (lauf !== this.lauf) return URL.revokeObjectURL(b.src);
       this.grund = echt; if (this.bild) { URL.revokeObjectURL(this.bild.src); this.bild.remove(); } this.bild = b; this.el.prepend(b);
@@ -128,17 +129,17 @@ export class Weltkarte {
     cancelAnimationFrame(this.fahrt); clearTimeout(this.radZ); this.hand = null; const war = this.frei; this.frei = null; if (this.abbruch) this.abbruch(); if (this.karte) { this.karte.weg(); this.karte = null; } if (this.fein) { this.fein.remove(); this.fein = null; }
     if (this.grund) { this.sicht = this.grund; if (war && this.jetzt) this._zeichne(); } if (war) this.beiFrei(false);
   }
-  async _fein(){                                         // scharfen Ausschnitt nachreichen, die Karte dafür bleibt bis zum Verlassen im Speicher
+  async _fein(){                                         // scharfen Ausschnitt nachreichen, die Karte dafür bleibt noch 45 Sekunden im Speicher
     if (this.rechnet) { this.nochmal = true; return; } this.rechnet = true;
     try {
       await ladeMapLibre(); if (!this.frei) return; const v = { ...this.sicht }, m = this.jetzt[2], art = [m.W, m.H, m.dunkel].join();
       if (this.karte && this.karte.art !== art) { this.karte.weg(); this.karte = null; }
       if (this.karte) this.karte.jumpTo(this._blick(v)); else { this.karte = this._karte(v, m, true); this.karte.art = art; }
-      const karte = this.karte; await new Promise((ok, nein) => { const t = setTimeout(() => nein(new Error('Ausschnitt lädt zu lange')), 25000); this.abbruch = () => { clearTimeout(t); nein(null); }; karte.once('idle', () => { clearTimeout(t); ok(); }); karte.triggerRepaint(); });
+      const karte = this.karte; await Promise.race([gezeichnet(karte, 25000), new Promise((ok, nein) => { this.abbruch = () => nein(null); })]);
       this.abbruch = null; if (!this.frei || karte !== this.karte) return;
       const q = karte.getCanvas(), c = document.createElement('canvas'); c.width = q.width; c.height = q.height; c.getContext('2d').drawImage(q, 0, 0); c._v = this._echt(karte, v);
       const alt = this.fein; this.fein = c; this.svg.before(c); this._lege(); c.animate([{ opacity: 0 }, { opacity: 1 }], 220).onfinish = () => alt && alt.remove();
-    } catch (e) { if (e) console.warn('Ausschnitt', e); } finally { this.abbruch = null; this.rechnet = false; if (this.nochmal) { this.nochmal = false; if (this.frei) this._fein(); } }
+    } catch (e) { if (e) { console.warn('Ausschnitt', e); if (this.karte) { this.karte.weg(); this.karte = null; } } } finally { this.abbruch = null; this.rechnet = false; clearTimeout(this.freiZ); this.freiZ = setTimeout(() => this._gibFrei(), 45000); if (this.nochmal) { this.nochmal = false; if (this.frei) this._fein(); } }
   }
   _lege(){                                               // Bilder an den gerade gültigen Blick anpassen
     const v = this.sicht, { W, H } = this.jetzt[2];
