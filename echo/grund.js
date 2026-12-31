@@ -43,10 +43,10 @@ function stil(f, grob){                                // grob: Höhen und Licht
     { id: 'grenzeFern', type: 'line', ...o, 'source-layer': 'boundary', maxzoom: NAH, filter: grenze, paint: { 'line-color': '#0f0', 'line-width': 1.3 * f } },
     { id: 'x-grund', type: 'background', minzoom: NAH, paint: { 'background-color': '#000' } },
     { id: 'x-grenze', type: 'line', ...o, 'source-layer': 'boundary', minzoom: NAH, filter: grenze, layout: rund, paint: { 'line-color': '#0ff', 'line-width': 2 * f } },
-    linie('x-klein', ['minor'], '#005', b(.3, 2.2), 12), linie('x-mittel', ['tertiary', 'secondary'], '#00f', b(.8, 4), 10), linie('x-gross', ['primary', 'trunk'], '#0f0', b(1.2, 6), 9), linie('x-auto', ['motorway'], '#f00', b(2.2, 9)),
+    linie('x-klein', ['minor'], '#005', b(.3, 2.2), 11), linie('x-mittel', ['tertiary', 'secondary'], '#00f', b(.8, 4), 9), linie('x-gross', ['primary', 'trunk'], '#0f0', b(1.2, 6), 8), linie('x-auto', ['motorway'], '#f00', b(2.2, 9)),
     { id: 'x-bahn', type: 'line', ...o, 'source-layer': 'aeroway', minzoom: NAH, filter: kl(['runway']), paint: { 'line-color': '#fff', 'line-width': b(3, 16) } },
-    { id: 'licht-null', type: 'background', maxzoom: NAH, paint: { 'background-color': '#000' } },
-    { id: 'licht', type: 'raster', source: 'l', maxzoom: NAH, paint: { 'raster-fade-duration': 0 } },
+    { id: 'licht-null', type: 'background', paint: { 'background-color': '#000' } },
+    { id: 'licht', type: 'raster', source: 'l', paint: { 'raster-fade-duration': 0 } },
     { id: 'hoch-null', type: 'background', paint: { 'background-color': '#800000' } },
     { id: 'hoch', type: 'raster', source: 'd', paint: { 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } }] };
 }
@@ -75,16 +75,26 @@ vec2 g=vec2(lies(uH,p+vec2(e.x,0.))-lies(uH,p-vec2(e.x,0.)),lies(uH,p+vec2(0.,e.
 vec3 c=mix(mix(nl(max(0.,h)),tl(max(0.,h)),t),mix(nw(min(0.,h)),tw(min(0.,h)),t),w)*li;${hell ? '' : 'float dm=exp(-pow((so+.02)/.07,2.))*.2*(uTag<0.?1.:0.);c+=vec3(1.,.588,.47)*dm*(1.-w*.45);'}
 c=mix(c,${hell ? 'vec3(.47,.486,.706)' : 'vec3(.588,.62,.922)'},texture2D(uA,p).g*(1.-w)*.38);float lx=0.;${hell ? '' : 'vec3 l=texture2D(uL,p).rgb;lx=pow(clamp((dot(l,vec3(.5,.4,.1))-.2745)/.7255,0.,1.),1.+uHart*.55)*(1.-t)*(1.-uHart*.12);c+=vec3(1.,.808,.51)*pow(lx,.8)*1.15;'}
 if(uAus>.5)gl_FragColor=vec4(vec3(1.,.745,.392)*lx,1.);else gl_FragColor=vec4(c${hell ? '' : '+texture2D(uG1,p).rgb*.75+texture2D(uG2,p).rgb*.5'},1.);}`;
-const NAHF = { nacht: { l: [[0, [21, 24, 43]], [.5, [31, 35, 65]], [1, [52, 58, 108]]], wald: [17, 24, 46], w: [[30, 44, 108], [16, 24, 64]], ort: [40, 40, 68], x: .62 }, tag: { l: [[0, [62, 70, 136]], [.5, [82, 90, 166]], [1, [124, 132, 214]]], wald: [56, 76, 138], w: [[62, 100, 214], [38, 64, 160]], ort: [112, 118, 190], x: .6 }, hell: { l: [[0, [241, 242, 251]], [.5, [230, 232, 247]], [1, [218, 221, 243]]], wald: [219, 231, 232], w: [[186, 203, 250], [150, 172, 238]], ort: [226, 227, 242], x: .45 } };
+const NAHF = { nacht: { l: [[0, [21, 24, 43]], [.5, [31, 35, 65]], [1, [52, 58, 108]]], wald: [17, 24, 46], w: [[30, 44, 108], [16, 24, 64]], ort: [34, 33, 56], x: .62 }, tag: { l: [[0, [62, 70, 136]], [.5, [82, 90, 166]], [1, [124, 132, 214]]], wald: [56, 76, 138], w: [[62, 100, 214], [38, 64, 160]], ort: [112, 118, 190], x: .6 }, hell: { l: [[0, [241, 242, 251]], [.5, [230, 232, 247]], [1, [218, 221, 243]]], wald: [219, 231, 232], w: [[186, 203, 250], [150, 172, 238]], ort: [226, 227, 242], x: .45 } };
 // Straßenfarben je Stimmung: Flughafen, klein, groß, Autobahn, Landebahn, Grenze
-const STR = { nacht: 'c=mix(c,vec3(.18,.204,.408),fl*.7);float n=(1.-w*.8)*(st*.8+.2);c=mix(c,vec3(.47,.376,.275),kl*.42*n);c=mix(c,vec3(.839,.627,.329),gs*.62*(.45+.55*st));c=mix(c,vec3(1.,.784,.455),au*.85);c=mix(c,vec3(.745,.776,1.),ba);c=mix(c,vec3(.667),gr*.5);',
+const STR = { nacht: 'c=mix(c,vec3(.18,.204,.408),fl*.7);float n=(1.-w*.8)*(st*.8+.2);c=mix(c,vec3(.34,.25,.2),kl*.3*n);c=mix(c,vec3(.45,.3,.19),gs*.5*(.45+.55*st));c=mix(c,vec3(.6,.4,.22),au*.62);c=mix(c,vec3(.3,.33,.52),ba);c=mix(c,vec3(.667),gr*.5);',
   tag: 'c=mix(c,vec3(.384,.416,.769),fl*.7);c=mix(c,vec3(.573,.596,.863),kl*.55);c=mix(c,vec3(.714,.733,.957),gs*.8);c=mix(c,vec3(.886,.898,1.),au*.95);c=mix(c,vec3(1.),ba);c=mix(c,vec3(.667),gr*.5);',
   hell: 'c=mix(c,vec3(.831,.839,.953),fl*.8);c=mix(c,vec3(1.),kl*.8);c=mix(c,vec3(1.),gs);c=mix(c,vec3(.667,.682,.886),au*.95);c=mix(c,vec3(.44,.47,.84),ba);c=mix(c,vec3(.588),gr*.5);' };
 const nahF = n => { const p = NAHF[n]; return rampe('l' + n, p.l) + `vec3 m${n}(float hh,float li,float w,float o,float wa,float st,float wt,float fl,float kl,float gs,float au,float ba,float gr){vec3 c=mix(mix(mix(l${n}(clamp(hh,0.,1.)),${v3(p.wald)},wa*.55),${v3(p.ort)},max(o*.5,st*.45)),mix(${v3(p.w[0])},${v3(p.w[1])},min(1.,wt*1.15)),w)*mix(1.,li,${z1(p.x)}*(1.-w));${STR[n]}return c;}`; };
-const hauptNah = hell => TAG + (hell ? nahF('hell') : nahF('nacht') + nahF('tag')) + `uniform sampler2D uH,uF,uA,uB,uW2;uniform float uEx;uniform vec2 uHoch;vec2 gr2(sampler2D t,vec2 p,vec2 e){return vec2(lies(t,p+vec2(e.x,0.))-lies(t,p-vec2(e.x,0.)),lies(t,p+vec2(0.,e.y))-lies(t,p-vec2(0.,e.y)))*.5;}
+// Nachts bestehen Straßen und Orte aus einzelnen Lichtern: ein verwürfeltes Raster, jeder Punkt fragt die Masken, ob dort eine Laterne steht.
+// Wie dicht und hell es ist, sagt die echte Aufnahme der NASA (uL). Die Punkte hängen am Bild, nicht an der Kachel, sonst gäbe es Nähte
+const LICHTER = `uniform sampler2D uL;uniform vec2 uVoll,uVers;uniform float uF;
+vec3 wurf(vec2 c){vec3 q=fract(vec3(c.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yxz+33.33);return fract((q.xxy+q.yzz)*q.zyx);}
+float all(vec2 p){return clamp((dot(texture2D(uL,p).rgb,vec3(.5,.4,.1))-.09)/.8,0.,1.);}
+vec3 farbe(float r){return r<.62?mix(vec3(1.,.56,.2),vec3(1.,.74,.42),r/.62):r<.93?vec3(1.,.87,.68):vec3(.78,.87,1.);}
+vec3 lichter(vec2 px,float zelle,float art){zelle*=uF;vec3 s=vec3(0.);vec2 k=floor(px/zelle);for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 c=k+vec2(float(i),float(j));vec3 r=wurf(c+art*57.),v=wurf(c.yx+art*91.+13.);vec2 q=(c+.1+.8*r.xy)*zelle,u=(q-uVers)/uVoll;
+vec3 a=texture2D(uA,u).rgb,b=texture2D(uB,u).rgb;float ba=min(b.r,min(b.g,b.b)),fl=min(a.r,min(a.g,a.b)),gr=min(b.g,b.b)-ba,hell=all(u),m;b-=ba;b.gb-=max(0.,gr);
+if(art<.5){float st=max(b.r,max(b.g*.8,b.b*.62));m=step(.16,st)*(.3+.7*st)*(.55+.55*hell)+step(.35,ba)*.9;}else{float da=max(a.g*(1.-fl),hell*.3)*(1.-a.r*(1.-fl))+fl*.12;m=step(1.-da*(.05+.3*hell),r.z)*(.35+.5*hell)*(1.-step(.2,ba));}
+float d=length(px-q)/uF,g=.55+1.05*v.x*v.x*v.x+(art<.5?b.r*.35:0.);s+=mix(farbe(v.y),vec3(.86,.92,1.),clamp(ba*2.+fl*.7,0.,1.))*m*(.35+.95*v.z)*(exp(-d*d/(g*g))+.1*exp(-d*d/(g*g*9.)));}return s;}`;
+const hauptNah = hell => TAG + (hell ? nahF('hell') : nahF('nacht') + nahF('tag')) + `uniform sampler2D uH,uFein,uA,uB,uW2;uniform float uEx;uniform vec2 uHoch;${hell ? '' : LICHTER}vec2 gr2(sampler2D t,vec2 p,vec2 e){return vec2(lies(t,p+vec2(e.x,0.))-lies(t,p-vec2(e.x,0.)),lies(t,p+vec2(0.,e.y))-lies(t,p-vec2(0.,e.y)))*.5;}
 void main(){vec2 p=ort(),e=1./uG;vec3 a=texture2D(uA,p).rgb,b=texture2D(uB,p).rgb;vec4 q=texture2D(uW2,p);float fl=min(a.r,min(a.g,a.b)),ba=min(b.r,min(b.g,b.b));a-=fl;b-=ba;float gr=min(b.g,b.b);b.gb-=gr;fl*=1.-a.r;
-vec2 g=(gr2(uH,p,e)*.65+gr2(uF,p,e)*.35)*uEx;float li=clamp((dot(g,vec2(.55,.6))+.82)/sqrt(dot(g,g)+1.)/.82,.5,1.7),hh=(lies(uH,p)-uHoch.x)/(uHoch.y-uHoch.x),lx=0.;
-${hell ? 'vec3 c=mhell(hh,li,a.r,a.g,a.b,q.g,q.r,fl,b.b,b.g,b.r,ba,gr);' : 'float t=uTag<0.?smoothstep(-.16,.12,sonne(p)):uTag;vec3 c=mix(mnacht(hh,li,a.r,a.g,a.b,q.g,q.r,fl,b.b,b.g,b.r,ba,gr),mtag(hh,li,a.r,a.g,a.b,q.g,q.r,fl,b.b,b.g,b.r,ba,gr),t);lx=min(1.,b.r*.9+b.g*.4*(.4+.6*q.g)+a.g*q.g*.17)*(1.-t);'}
+vec2 g=(gr2(uH,p,e)*.65+gr2(uFein,p,e)*.35)*uEx;float li=clamp((dot(g,vec2(.55,.6))+.82)/sqrt(dot(g,g)+1.)/.82,.5,1.7),hh=(lies(uH,p)-uHoch.x)/(uHoch.y-uHoch.x),lx=0.;
+${hell ? 'vec3 c=mhell(hh,li,a.r,a.g,a.b,q.g,q.r,fl,b.b,b.g,b.r,ba,gr);' : 'float t=uTag<0.?smoothstep(-.16,.12,sonne(p)):uTag;vec3 c=mix(mnacht(hh,li,a.r,a.g,a.b,q.g,q.r,fl,b.b,b.g,b.r,ba,gr),mtag(hh,li,a.r,a.g,a.b,q.g,q.r,fl,b.b,b.g,b.r,ba,gr),t);float al=all(p);lx=min(1.,b.r*.5+b.g*.26*(.4+.6*q.g)+b.b*.12+a.g*(.02+.09*al)+al*al*.05)*(1.-fl)*(1.-t);if(uAus<.5&&t<1.){vec2 px=p*uVoll+uVers;c+=(lichter(px,3.8,0.)*.95+lichter(px,5.5,1.)*.6+lichter(px,11.,2.)*.95)*(1.-t);}'}
 if(uAus>.5)gl_FragColor=vec4(vec3(1.,.698,.345)*lx,1.);else gl_FragColor=vec4(c${hell ? '' : '+texture2D(uG1,p).rgb*.55+texture2D(uG2,p).rgb*.6'},1.);}`;
 
 function sonnenstand(t){                                 // Sinus und Kosinus der Deklination, Stundenwinkel in Greenwich
@@ -157,8 +167,8 @@ export class Boden {
       const m = mitte((i + .5) * tw, (j + .5) * th); k = this._karte(pw, ph, f, ll(m), zoom, blick, grob); await this.steht;
       await zeigen(true, true, true); if (!lebt()) return null; if (!this.maler) this.maler = new Maler(); const M = this.maler, q = k.getCanvas(); if (M.c.width !== pw || M.c.height !== ph) { M.c.width = pw; M.c.height = ph; }
       M.textur('hroh', pw, ph, q); this._namen(k, orte, nah);
-      if (!nah) { await zeigen(false, true, true); if (!lebt()) return null; M.textur('licht', pw, ph, q, true); } else { await zeigen(false, false, true); if (!lebt()) return null; M.textur('linien', pw, ph, q, true); }
-      await zeigen(false, false, false); if (!lebt()) return null; M.textur('flaechen', pw, ph, q, true); this._mische(M, { pw, ph, qw, qh, nah, hell, tag, m, g, co, si, f, mpp, zoom, werte, punkt: 2 ** (zoom + 1 - Math.min(13, Math.round(zoom + (grob ? 0 : 1)))), sonne: sonnenstand(zeit) });
+      if (!nah) { await zeigen(false, true, true); if (!lebt()) return null; M.textur('licht', pw, ph, q, true); } else { await zeigen(false, false, true); if (!lebt()) return null; M.textur('linien', pw, ph, q, true); if (!hell) { await zeigen(false, true, false); if (!lebt()) return null; M.textur('licht', pw, ph, q, true); } }
+      await zeigen(false, false, false); if (!lebt()) return null; M.textur('flaechen', pw, ph, q, true); this._mische(M, { pw, ph, qw, qh, nah, hell, tag, m, g, co, si, f, mpp, zoom, werte, vers: [i * tw - RAND, j * th - RAND], punkt: 2 ** (zoom + 1 - Math.min(13, Math.round(zoom + (grob ? 0 : 1)))), sonne: sonnenstand(zeit) });
       if (M.g.isContextLost()) throw new Error('Grafik verloren'); ax.drawImage(M.c, RAND, RAND, tw, th, i * tw, j * th, tw, th);
     }
     await zeigen(true, true, true).catch(() => {}); return { bild: aus, orte: [...orte.values()].sort((p, q) => p.rang - q.rang), ganz: !this.fehlt };
@@ -174,7 +184,7 @@ export class Boden {
     let bilder, w2;
     if (nah) {
       M.weich('hroh', 'hfein', pw, ph, Math.max(1.6, 18 / mpp, o.punkt * .8), true); M.weich('hroh', 'hgrob', pw, ph, Math.min(38, Math.max(5, 115 / mpp, o.punkt * 1.2)), true); M.weich('flaechen', 'dichte', qw, qh, Math.min(10, Math.max(1, 190 / mpp / 4)));
-      bilder = { uH: 'hgrob', uF: 'hfein', uA: 'flaechen', uB: 'linien', uW2: 'dichte' }; w2 = { ...welt, uEx: o.werte.steil / mpp, uHoch: [o.werte.h0, o.werte.h1] };
+      bilder = { uH: 'hgrob', uFein: 'hfein', uA: 'flaechen', uB: 'linien', uW2: 'dichte', ...(hell ? {} : { uL: 'licht' }) }; w2 = { ...welt, uVoll: [pw, ph], uVers: o.vers, uF: o.f, uEx: o.werte.steil / mpp, uHoch: [o.werte.h0, o.werte.h1] };
     } else { 
       // je näher, desto rauer das Gelände: stärker glätten und flacher beleuchten, die Lichter einzelner Städte nicht überstrahlen lassen
       const n = Math.max(0, o.zoom - 3.4), z = o.zoom - n * .55; M.weich('hroh', 'hgrob', pw, ph, Math.max(.8 + n * .55, o.punkt > 1.5 ? o.punkt * .75 : 0), true); bilder = { uH: 'hgrob', uA: 'flaechen', uL: 'licht' }; w2 = { ...welt, uHart: n, uEx: .55 * Math.max(.9, 2.6 - o.zoom * .12) * 2 ** (z - 3.2) / (hell ? 1 : .9) };

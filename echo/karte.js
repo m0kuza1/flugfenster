@@ -1,7 +1,7 @@
 // Karte als Bild: Der Standort ändert sich fast nie. Also rechnet das Gerät die Karte einmal in mehreren
 // Maßstäben aus, speichert die Bilder beim Server und verschiebt danach nur noch Bilder.
 import { boden, istLeer } from './grund.js';
-const STIL = 3;                                          // hochzählen, wenn sich das Aussehen ändert
+const STIL = 5;                                          // hochzählen, wenn sich das Aussehen ändert
 export const STUFEN = [8, 13, 20, 32, 51, 82];          // halbe Kantenlänge in km
 const NAMEN = { hell: { text: '#4A4D68', hof: 'rgba(243,243,251,.9)', iata: '#3E45A8' }, dunkel: { text: '#E2E4FA', hof: 'rgba(14,16,34,.85)', iata: '#C3C7FF' } };
 export const kante = breitePx => Math.max(1280, Math.min(2560, Math.round(breitePx * 2 / 128) * 128));
@@ -18,9 +18,9 @@ async function beschrifte(b, orte, lat, lon, N, g, dunkel, blick){
     const dx = (o.x - mx) * g, dy = (o.y - my) * g; let py; const px = dx * Math.cos(B) + dy * Math.sin(B) + N / 2, gr = (o.art === 'city' ? 31 : o.art === 'flughafen' ? 27 : 21) * f;
     x.font = `${o.art === 'city' || o.art === 'flughafen' ? 600 : 500} ${gr}px Muc, Barlow, sans-serif`; const w = x.measureText(o.n).width / 2; py = dy * Math.cos(B) - dx * Math.sin(B) + N / 2;
     if (Math.abs(px - N / 2) < w + 26 * f && Math.abs(py - N / 2) < gr / 2 + 30 * f) py = N / 2 + 30 * f + gr;      // der eigene Standort sitzt in der Mitte, der Name rückt darunter
-    const q = [px - w - 14 * f, py - gr, px + w + 14 * f, py + gr];
+    const luft = o.art === 'viertel' ? 46 * f : 14 * f, q = [px - w - luft, py - gr - luft * .5, px + w + luft, py + gr + luft * .5];
     if (q[0] < 0 || q[1] < 0 || q[2] > N || q[3] > N || belegt.some(k => k[0] < q[2] && k[2] > q[0] && k[1] < q[3] && k[3] > q[1])) continue; belegt.push(q);
-    x.lineWidth = 5 * f; x.strokeStyle = F.hof; x.strokeText(o.n, px, py); x.fillStyle = o.art === 'flughafen' ? F.iata : F.text; x.fillText(o.n, px, py);
+    x.globalAlpha = o.art === 'viertel' ? .72 : 1; x.lineWidth = 5 * f; x.strokeStyle = F.hof; x.strokeText(o.n, px, py); x.fillStyle = o.art === 'flughafen' ? F.iata : F.text; x.fillText(o.n, px, py); x.globalAlpha = 1;
   }
 }
 // Ruft fertig(R, bild) für jede Stufe, sobald sie da ist. Vorhandene zuerst, fehlende werden gerechnet.

@@ -215,14 +215,14 @@ function folge(sofort){
 let dunkel = false;
 function ladeKarten(wechsel){
   const lauf = ++kartenLauf, da = () => lauf === kartenLauf, m = dunkel; let leer = false;
-  const leeren = () => { if (leer) return; leer = true; for (const el of stufen.values()) el.remove(); stufen.clear(); for (const g of glaeser) { for (const b of g.b.values()) b.remove(); g.b.clear(); } };
+  const leeren = () => { if (leer) return; leer = true; for (const el of stufen.values()) el.remove(); stufen.clear(); document.body.classList.remove('karteDa'); for (const g of glaeser) { for (const b of g.b.values()) b.remove(); g.b.clear(); } };
   if (!wechsel) leeren();                                 // beim Hell/Dunkel-Wechsel bleibt die alte Karte, bis die neue da ist
   const jetztR = stufenWahl(kam.ziel()) || 32, reihe = [jetztR, ...[32, 20, 13, 51, 8, 82].filter(R => R !== jetztR)];
   karten(S.lat, S.lon, N, m, S.blick, reihe, async (R, b) => {
     const url = await unscharf(b); if (!da()) return URL.revokeObjectURL(url); leeren();
     b.className = 'stufe'; b.style.cssText = `width:${N}px;height:${N}px;z-index:0;display:none`;
     const nach = [...stufen].filter(([r]) => r > R).sort((x, y) => x[0] - y[0])[0];       // schärfere Stufen liegen oben
-    nach ? nach[1].after(b) : welt.prepend(b); stufen.set(R, b);
+    nach ? nach[1].after(b) : welt.prepend(b); stufen.set(R, b); document.body.classList.add('karteDa');
     for (const g of glaeser) { const i = new Image(); i.src = url; g.b.set(R, i); g.el.append(i); }
     welt._steht = -1; zeigeWelt();
   }, da).then(() => { kartenFehler = 0; return da() && karten(S.lat, S.lon, N, !m, S.blick, STUFEN, () => {}, da); })            // andere Darstellung schon mal vorbereiten
@@ -312,16 +312,17 @@ tasten.addEventListener('click', e => { const b = e.target.closest('button'); if
 function stelleGroessen(){
   for (const z of ['karte', 'liste', 'einst', 'fern']) A[z].style.height = H - 44 * u + 'px';
   A.mehr.style.cssText += `;left:${600 * u}px;width:${W - 640 * u}px;height:${H - 44 * u}px`;
-  const d = dockOrt(); Object.assign(tasten.style, { left: d.x + 'px', top: d.y + 'px', width: d.w + 'px' }); Object.assign($('schau').style, { left: d.x + 'px', top: d.y + 'px', width: d.w + 'px', height: d.h + 'px' }); Object.assign($('fernWahl').style, { left: d.x + 'px', top: H - 212 * u + 'px', width: d.w + 'px' }); legeGlas(dockGlas, d); zeigeReiter(true);
+  const d = dockOrt(); Object.assign(tasten.style, { left: d.x + 'px', top: d.y + 'px', width: d.w + 'px' }); Object.assign($('schau').style, { left: d.x + 'px', top: d.y + 'px', width: d.w + 'px', height: d.h + 'px' }); Object.assign($('fernWahl').style, { left: d.x + 'px', top: H - 212 * u + 'px', width: d.w + 'px' }); Object.assign($('routeLos').style, { left: d.x + 'px', top: H - 212 * u + 'px' }); legeGlas(dockGlas, d); zeigeReiter(true);
 }
 function gestaffelt(el, start, schritt, art){ el.querySelectorAll('[data-s]').forEach((e, i) => blendeEin(e, { warte: start + i * schritt, ...art })); }
 function zeigeA(z){
   if (zustand === z) return; inselA.fertig(); const alt = zustand, hA = haupt(alt), hZ = haupt(z); zustand = z;
-  if (z !== 'ruhig') { reiter = { pille: 'map', liste: 'liste', einst: 'einst', fern: 'liste', weit: 'liste', weitdaten: 'liste' }[z] || 'flug'; zeigeReiter(); }
+  if (z !== 'ruhig') { reiter = { pille: 'map', liste: 'liste', einst: 'einst', fern: 'liste', weit: 'liste', weitdaten: 'liste' }[z] || 'flug'; if (fernOffen(z) && fern && fern.blick) reiter = 'flug'; zeigeReiter(); }
+  if (!fernOffen(z)) blickWeg();
   fuelle(); fuelleListe(); fuelleFern(); if (istGross(z)) fuelleGross(); offenSeit = Date.now(); document.body.classList.toggle('mehrAuf', z === 'mehr'); document.body.classList.toggle('fernAn', z === 'fern'); document.body.classList.toggle('weitAn', istWeit(z)); document.body.classList.toggle('grossAn', flach(z)); document.body.classList.toggle('datenAn', z === 'daten' || z === 'weitdaten');
   if (istWeit(z) !== istWeit(alt)) stimmung();
   if (z !== 'fern') welt2.ruh(); if (!istWeit(z)) welt3.ruh(); if (istGross(alt) !== istGross(z)) frei = 0; zoomKlasse();
-  if (!schau) { if (fernOffen(z)) merkeAuf(true); else if (z !== 'liste' && z !== 'einst') merkeAuf(false); }
+  if (!schau) { if (fernOffen(z)) { if (!fern || !fern.blick) merkeAuf(true); } else if (z !== 'liste' && z !== 'einst') merkeAuf(false); }
   if (alt === 'mehr') blendeAus(A.mehr, 90);
   const rein = warte => {
     if (hZ === hA) return;
@@ -337,7 +338,7 @@ function zeigeA(z){
   else { inselA.nach(g, klein(z) || alt === 'mehr' ? ZU : AUF); rein(50); }
   if (z === 'mehr') { A.mehr.style.visibility = 'visible'; gestaffelt(A.mehr, 110, 34, { dx: -50, dy: 0 }); }
   if (z === 'daten' || z === 'weitdaten') gestaffelt(gross.e.daten, 160, 26, { dy: 26, s: 1 });
-  folge(klein(z) !== klein(alt) || istGross(z) || istGross(alt));
+  folge(klein(z) !== klein(alt) || istGross(z) || istGross(alt)); routeKnopf();
 }
 let wegP = null;
 const wegF = new Federn({ p: 0 });
@@ -431,7 +432,7 @@ function entscheide(){
   return liste;
 }
 function takt(){
-  const liste = entscheide(); fuelle(); if (['karte', 'mehr'].includes(zustand)) weg(false); if (istGross()) fuelleGross(); fuelleListe(); fuelleFern(); maleFlieger(); stimmung();
+  const liste = entscheide(); fuelle(); if (['karte', 'mehr'].includes(zustand)) weg(false); if (istGross()) fuelleGross(); fuelleListe(); fuelleFern(); maleFlieger(); stimmung(); routeKnopf();
   for (const p of flieger.values()) if (p.neu) { p.neu = false; zeigeWelt(); break; }
   // Nach einer Minute ohne Berührung zurück zum Flug. Die große Karte bleibt, wenn man sie gewählt hat.
   if (Date.now() - offenSeit > 60000 && (['mehr', 'daten', 'liste', 'einst'].includes(zustand) || zustand === 'karte' && heim() === 'gross') && document.activeElement !== $('ort') && document.activeElement !== $('nummer') && !fernSucht && $('fzModal').hidden) fernAuf && fern && zustand !== 'karte' && zustand !== 'daten' && zustand !== 'mehr' ? zeigeA(fernArt()) : gehe('flug');
@@ -510,7 +511,7 @@ let fernAuf = false; try { fernAuf = localStorage.getItem('fernAuf') === '1'; } 
 function merkeAuf(an){ if (fernAuf === an || !bereitF) return; fernAuf = an; try { localStorage.setItem('fernAuf', an ? '1' : '0'); } catch (e) { /* gesperrt */ } }
 let bereitF = false;
 let ferne = [], fernLauf = 0;                              // alle verfolgten Flüge, fern ist der gerade gezeigte
-function merkeFern(){ gemerkt = Date.now(); if (!DEMO) fetch('/api/einstellungen', { ...POST, body: JSON.stringify({ fluege: ferne, flug: ferne[0] || null }) }).catch(() => {}); }
+function merkeFern(){ gemerkt = Date.now(); if (!DEMO) fetch('/api/einstellungen', { ...POST, body: JSON.stringify({ fluege: ferne.filter(f => !f.blick), flug: ferne.find(f => !f.blick) || null }) }).catch(() => {}); }
 function verfolge(a, nr, route){
   const cs = (a.flight || '').trim(), rest = ferne.filter(f => f.hex !== a.hex);
   if (rest.length >= FERN_MAX) return fernHinweis(`Du verfolgst schon ${FERN_MAX} Flüge. Lösche erst einen aus der Liste.`);
@@ -518,7 +519,16 @@ function verfolge(a, nr, route){
   ferne = [fern, ...rest]; merkeFern(); $('fernTreffer').textContent = ''; $('nummer').value = ''; $('nummer').blur(); zeigeA(fernArt()); holeSpur(fern); clearTimeout(fernZeit); fernZeit = setTimeout(holeFern, 4000);
 }
 function fernWeg(f){ ferne = ferne.filter(x => x !== f); if (fern === f) { fern = ferne[0] || null; welt2.leeren(); welt3.leeren(); } offenSeit = Date.now(); merkeFern(); fuelleFern(); }
-function fernEnde(){ const f = fern; merkeAuf(false); gehe('liste'); fernWeg(f); }
+// Ganze Route eines Fliegers in der Nähe: nur ein Blick, er kommt nicht in die Liste und ist beim Verlassen wieder weg
+function zeigeRoute(){
+  const p = flieger.get(held), r = p && route(p); if (!r || schau) return;
+  let f = ferne.find(f => f.hex === p.hex && f.cs === p.cs);
+  if (!f) { f = { hex: p.hex, nr: nummer(p), cs: p.cs, reg: p.reg || '', typ: p.typ || '', desc: p.desc || '', route: r, letzte: { ...erdort(wo(p, jetzt())), h: p.h0, gs: p.gs, vs: p.vs, kurs: p.kurs, boden: p.boden, zeit: Date.now() }, geholt: Date.now(), blick: true }; ferne = [f, ...ferne]; }
+  fern = f; zeigeA('fern'); holeSpur(f); clearTimeout(fernZeit); fernZeit = setTimeout(holeFern, 4000);
+}
+function blickWeg(){ if (!ferne.some(f => f.blick)) return; ferne = ferne.filter(f => !f.blick); if (fern && fern.blick) { fern = ferne[0] || null; welt2.leeren(); welt3.leeren(); } }
+function routeKnopf(){ const p = flieger.get(held); document.body.classList.toggle('routeDa', !schau && ['gross', 'karte'].includes(zustand) && !!p && !!route(p)); }
+function fernEnde(){ const f = fern; if (f && f.blick) { if (flieger.has(f.hex)) waehle(f.hex, true); return gehe('flug'); } merkeAuf(false); gehe('liste'); fernWeg(f); }
 function fernBlaettern(art){ if (schau) return schritt(schau.i + (art === 'links' ? 1 : -1)); const n = ferne.length; if (n < 2) return; fern = ferne[(ferne.indexOf(fern) + (art === 'links' ? 1 : n - 1)) % n]; fuelleFern(); holeSpur(fern); stimmung(); }
 // Der wirklich geflogene Weg: einmal vom Server geholt, danach mit jeder Meldung weitergeschrieben. Nicht in den Einstellungen gespeichert.
 const spuren = new Map(), spurVon = f => { const k = f.hex + f.cs; if (!spuren.has(k)) spuren.set(k, { ps: [], geholt: 0 }); return spuren.get(k); };
@@ -647,6 +657,7 @@ const routeVon = a => fetch('/api/route?cs=' + encodeURIComponent((a.flight || '
 $('nummerLos').onclick = sucheFlug; $('nummer').onkeydown = e => { offenSeit = Date.now(); if (e.key === 'Enter') { e.preventDefault(); sucheFlug(); } };
 $('fernWahl').firstElementChild.onclick = e => { const b = e.target.closest('button'); if (!b || b.dataset.v === zustand) return; if (!schau) try { localStorage.setItem('fernArt', b.dataset.v); } catch (e) { /* gesperrt */ } zeigeA(b.dataset.v); };
 $('fernZeilen').onclick = e => { const z = e.target.closest('.fzeile'); if (!z) return; if (e.target.closest('.fzzu')) return fernWeg(z._f); fern = z._f; zeigeA(fernArt()); holeSpur(fern); holeFern(); };
+$('routeLos').onclick = zeigeRoute;
 $('fernZu').onclick = $('weitZu').onclick = () => schau ? schauEnde() : fernEnde();
 
 // ---------- Finger ----------

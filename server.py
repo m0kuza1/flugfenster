@@ -152,6 +152,10 @@ def flughafen(icao):
     return cached(("fh", icao), FLUGHAFEN_TTL, hole)
 
 
+# Rufkürzel, die adsbdb noch einer früheren Airline zuordnet: Name und Kürzel der heutigen
+FIRMA_NEU = {"CXI": ("Corendon Airlines", "XR", "8C")}
+
+
 def route_adsbdb(cs):
     try:
         data = get_json(f"https://api.adsbdb.com/v0/callsign/{cs}")
@@ -169,7 +173,11 @@ def route_adsbdb(cs):
                 "city": x.get("municipality"), "name": x.get("name"),
                 "country": x.get("country_name"),
                 "lat": x.get("latitude"), "lon": x.get("longitude"), "hoehe": round((x.get("elevation") or 0) * .3048)}
-    return {"iata": fr.get("callsign_iata"), "icao": fr.get("callsign_icao"), "airline": (fr.get("airline") or {}).get("name"),
+    iata, firma = fr.get("callsign_iata"), (fr.get("airline") or {}).get("name")
+    if cs[:3] in FIRMA_NEU:
+        firma, neu, alt = FIRMA_NEU[cs[:3]]
+        iata = re.sub("^" + alt, neu, iata or "") or None
+    return {"iata": iata, "icao": fr.get("callsign_icao"), "airline": firma,
             "origin": apt(fr.get("origin")), "destination": apt(fr.get("destination"))}
 
 
@@ -1158,6 +1166,7 @@ def main():
     a = p.parse_args()
     host = "0.0.0.0" if a.lan else "127.0.0.1"
     threading.Timer(12.0, ensure_acdb_bg).start()
+    ThreadingHTTPServer.request_queue_size = 128             # sonst kappt Python ab 5 wartenden Verbindungen, und fehlt ein Skript, bleibt die Anzeige leer
     srv = ThreadingHTTPServer((host, a.port), Handler)
     print(f"Flugfenster läuft auf http://{'<IP-dieses-Geräts>' if a.lan else '127.0.0.1'}:{a.port}", flush=True)
     srv.serve_forever()
