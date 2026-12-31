@@ -1,5 +1,5 @@
 // Ansicht "Großes Flugzeug": die Maschine von der Seite, dahinter die echte Karte mit dir, dem Flieger und Radarringen, oben groß die Strecke.
-// Bilder liegen in flieger/<Airline>/<Typ>.webp. Fehlt die Airline, kommt das weiße Blanko, fehlt der Typ, die Draufsicht.
+// Bilder liegen in flieger/<Airline>/<Typ>.webp. Fehlt die Airline, kommt das weiße Blanko, fehlt der Typ, bleibt die Karte dahinter frei.
 // Kennzeichen, Flagge, Typ und Taufname schreibt die App selbst drauf, die Stellen dafür stehen in flieger/bilder.json.
 const NS = 'http://www.w3.org/2000/svg', rad = d => d * Math.PI / 180;
 const BILD = { A19N: 'a319', A318: 'a319', A319: 'a319', A320: 'a320', A20N: 'a320neo', A321: 'a321', A21N: 'a321neo', A332: 'a330-200', A333: 'a330-300', A338: 'a330-900', A339: 'a330-900', A342: 'a340-300', A343: 'a340-300', A345: 'a340-600', A346: 'a340-600', A359: 'a350-900', A35K: 'a350-1000', A388: 'a380', A306: 'a300-600f', A30B: 'a300-600f',
@@ -20,7 +20,7 @@ const EU = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" f
 export class Gross {
   constructor(el, form, hin){
     this.el = el; this.form = form; this.daten = { airlines: {}, bilder: {}, sonder: {}, namen: {}, teile: {} }; this.nr = 0;
-    fetch('flieger/bilder.json').then(r => r.json()).then(j => { this.daten = j; this.k = null; hin(); }).catch(() => {});
+    fetch('flieger/bilder.json').then(r => r.json()).then(j => { this.daten = j; this.bereit = true; this.k = null; hin(); }).catch(() => {});
     el.innerHTML = `<svg class="huegel" viewBox="0 0 1280 800" preserveAspectRatio="none"><defs><filter id="nachtlicht" color-interpolation-filters="sRGB"><feColorMatrix values=".50 0 0 0 0 0 .52 0 0 0 0 0 .62 0 .01 0 0 0 1 0"/></filter>${[3, 4].map(i => `<linearGradient id="hg${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--h${i}a)"/><stop offset="1" stop-color="var(--h${i}b)"/></linearGradient>`).join('')}</defs>
       <path d="M0 560C260 470 420 560 660 566S1040 470 1280 476V800H0Z" fill="url(#hg3)"/><path d="M0 690C300 620 520 690 760 676S1100 610 1280 640V800H0Z" fill="url(#hg4)"/></svg>
       <div class="ggrund"></div><div class="gmitte"><div class="gort"><b></b><span></span></div><div class="gweg"><i><u></u></i><svg viewBox="-12 -12 24 24"><path transform="rotate(90)" d="M0-10.5C1-10.5 1.6-9 1.6-7V-2.4L10 2.6V4.8L1.6 2.4 1.2 7.2 4.2 9.4V10.8L0 9.8-4.2 10.8V9.4L-1.2 7.2-1.6 2.4-10 4.8V2.6L-1.6-2.4V-7C-1.6-9-1-10.5 0-10.5Z"/></svg><b></b></div><div class="gort nach"><b></b><span></span></div>
@@ -101,6 +101,7 @@ export class Gross {
   }
   // d = { p, l, name, von: [groß, klein], nach: [groß, klein], anteil, status, werte: [[Name, Wert], …] }
   zeige(d, seite){
+    this.leer = this.bereit && !this.waehleBild(d.p);
     const e = this.e, setze = (el, t) => { if (el.textContent !== t) el.textContent = t; }, u = 'var(--u)';
     // Die Strecke ist das Wichtigste und muss quer durchs Zimmer lesbar sein. Ohne Strecke stehen dort Airline und Typ.
     [[e.von, d.von], [e.nach, d.nach]].forEach(([el, [gr, kl]]) => { setze(el.firstChild, gr); setze(el.lastChild, kl); });

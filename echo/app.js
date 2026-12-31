@@ -194,10 +194,10 @@ function ausschnitt(){                                    // Du und das Flugzeug
   const breit = !['pille', 'ruhig'].includes(zustand), links = breit ? 620 * u : 0, oben = breit ? 30 * u : 110 * u, unten = 130 * u;
   const bw = W - links, bh = H - oben - unten, p = flieger.get(held), l = p ? lage(p, jetzt() + 6000) : null;
   if (istGross() && l) {                         // zwischen Kopfzeile und großem Flugzeug
-    const eng = zustand === 'daten', k = Math.min(620 * u / Math.max(1, Math.abs(l.x)), (eng ? 64 : 150) * u / Math.max(1, Math.abs(l.y)));
+    const eng = zustand === 'daten', frei = ohneBild && !eng, k = Math.min(620 * u / Math.max(1, Math.abs(l.x)), (eng ? 64 : frei ? 230 : 150) * u / Math.max(1, Math.abs(l.y)));
     const lk = Math.max(grenzen().min + (eng ? .15 : 0), Math.min(Math.log(W / 24000), Math.log(k))), dy = l.y / 2 * Math.exp(lk);
     // bei allen Daten ist nur der Streifen über dem Rumpf frei, dort muss der gelbe Flieger liegen
-    return { cx: l.x / 2, cy: l.y / 2, lk, fx: W / 2, fy: !eng ? 305 * u : dy < 0 ? Math.max(226 * u, 202 * u - dy) : Math.min(226 * u, 256 * u - dy) };
+    return { cx: l.x / 2, cy: l.y / 2, lk, fx: W / 2, fy: frei ? 400 * u : !eng ? 305 * u : dy < 0 ? Math.max(226 * u, 202 * u - dy) : Math.min(226 * u, 256 * u - dy) };
   }
   const g = grenzen(), mitte = { fx: links + bw / 2, fy: oben + bh / 2 };
   if (!l) return { cx: 0, cy: 0, lk: Math.max(g.min, Math.log(Math.min(bw, bh) / 2 / (S.rad * 1000))), ...mitte };
@@ -275,6 +275,8 @@ const heim = () => schau || S.ansicht === 'gross' ? 'gross' : 'karte';      // w
 const istGross = (z = zustand) => z === 'gross' || z === 'daten';      // daten = großes Flugzeug mit allen Werten darunter
 const istWeit = (z = zustand) => z === 'weit' || z === 'weitdaten';      // dasselbe für den verfolgten Flug
 const flach = z => istGross(z) || istWeit(z);
+let ohneBild = false;                                       // kein Bild zu diesem Typ: Karte statt Flugzeug
+const pruefeBild = () => { if (!!gross.leer === ohneBild) return; ohneBild = !!gross.leer; document.body.classList.toggle('leerAn', ohneBild); if (istGross()) folge(true); };
 const haupt = z => z === 'mehr' ? 'karte' : flach(z) ? 'gross' : z, klein = z => z === 'pille' || z === 'ruhig';
 function formA(z){
   if (klein(z)) { const w = A[z].offsetWidth; return { x: (W - w) / 2, y: 28 * u, w, h: 84 * u, r: 42 * u }; }
@@ -368,7 +370,7 @@ function fuelleGross(seite){
   gross.zeige({ p, l, name, von: r ? [code(r.origin), stadt(r.origin)] : [airline.slice(0, 18), ohneRoute(p)], nach: r ? [code(r.destination), stadt(r.destination)] : [kurz, ''], anteil: w ? w.anteil : null, status: r || p.boden ? status(p, l, w) : '', phase: phase(p, l, w), werte: [
     ['Entfernung', km(l.d)], ['Höhe', hoehe(p, l)], ['Tempo', z0.format(p.gs * 3.6) + ' km/h'], [p.vs < -.5 ? 'Sinkt' : 'Steigt', p.boden ? '' : (Math.abs(p.vs) < .5 ? '0' : z1.format(Math.abs(p.vs))) + ' m/s'],
     ['Ankunft, deine Zeit', w && w.min != null && !p.boden ? uhr(w.min) : ''], ['Noch', w ? km(w.rest) : ''], ['Strecke', w ? km(w.ganz) : ''], ['Zu sehen im', RICHT[Math.round(l.b / 45) % 8]]].filter(x => x[1]) }, seite);
-  const f = $('faden'); f.style.width = (l.d * Math.exp(kam.ziel().lk)).toFixed(1) + 'px'; f.style.transform = `rotate(${(l.b - S.blick - 90).toFixed(1)}deg)`;
+  pruefeBild(); const f = $('faden'); f.style.width = (l.d * Math.exp(kam.ziel().lk)).toFixed(1) + 'px'; f.style.transform = `rotate(${(l.b - S.blick - 90).toFixed(1)}deg)`;
   logo(K.children[0], p); const [o, n, m] = K.children[1].children;
   setze(o.children[0], r ? airline : nummer(p)); setze(n.children[0], km(l.d) + ' entfernt'); setze(n.children[1], hoehe(p, l));
   setze(m.children[0], r ? `${kurz} · ${nummer(p)}` : p.reg); setze(m.children[1], z0.format(p.gs * 3.6) + ' km/h');
@@ -488,10 +490,11 @@ let fern = null, fernSucht = 0, fernZeit = 0, gemerkt = 0;
 const welt2 = new Weltkarte($('fern'), t => FORM[form(t || '')]), welt3 = new Weltkarte($('fernWeit'), t => FORM[form(t || '')]), FERN_HOLEN = 12000;
 // Verfolgten Flug als Karte ('fern') oder als großes Flugzeug ('weit') zeigen. Gemerkt auf diesem Gerät, sonst wie die normale Fluganzeige.
 let weitP = null;
-const fernArt = () => { let a = null; try { a = localStorage.getItem('fernArt'); } catch (e) { /* gesperrt */ } return a === 'fern' || a === 'weit' ? a : S.ansicht === 'gross' ? 'weit' : 'fern'; };
+const ohneModell = f => !!gross.bereit && !gross.waehleBild(f);      // dann gibt es beim Verfolgen nur die Karte
+const fernArt = () => { if (!schau && fern && ohneModell(fern)) return 'fern'; let a = null; try { a = localStorage.getItem('fernArt'); } catch (e) { /* gesperrt */ } return a === 'fern' || a === 'weit' ? a : S.ansicht === 'gross' ? 'weit' : 'fern'; };
 const punktAus = a => { const alt = typeof a.alt_geom === 'number' ? a.alt_geom : typeof a.alt_baro === 'number' ? a.alt_baro : 0;
   return { lat: a.lat, lon: a.lon, h: alt * FT, gs: (a.gs || 0) * KN, vs: (a.geom_rate || a.baro_rate || 0) * FT / 60, kurs: a.track || 0, boden: a.alt_baro === 'ground', zeit: Date.now() - (a.seen_pos || 0) * 1000 }; };
-const fernNr = f => f.nr.replace(/^([A-Z]{2}|[A-Z]\d|\d[A-Z])(\d+[A-Z]*)$/, '$1 $2');
+const fernNr = f => f.nr.replace('-', '') === (f.reg || f.ac && f.ac[0] && f.ac[0].r || '-').replace('-', '') ? f.nr : f.nr.replace(/^([A-Z]{2}|[A-Z]\d|\d[A-Z])(\d+[A-Z]*)$/, '$1 $2');
 const fernText = s => ({ gelandet: 'Gelandet', boden: 'Noch am Boden', verloren: `Kein Signal seit ${dauer(s.seit)}`, geschaetzt: 'Position geschätzt' })[s.art] || (s.r ? status(s, s, s) : status(s, s, null));
 const uhr = min => new Date(Date.now() + min * 60000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 const FERN_MAX = 8, fernOffen = () => zustand === 'fern' || istWeit();
@@ -535,6 +538,7 @@ function fuelleFernListe(){
 function fuelleFern(){
   if (zustand === 'liste') return fuelleFernListe(); if (!fern || !fernOffen()) return;
   const s = stand(fern), K = A.fern, r = s.r || s.art === 'boden' && fern.route || null, p = { cs: fern.cs, typ: fern.typ, desc: fern.desc, reg: fern.reg, hex: fern.hex }, nr = fernNr(fern), st = fernText(s);
+  $('fernWahl').firstElementChild.style.visibility = ohneModell(fern) ? 'hidden' : '';
   $('fernWahl').querySelectorAll('.fwahl button').forEach(b => b.classList.toggle('an', b.dataset.v === (istWeit() ? 'weit' : 'fern')));
   if (istWeit()) return fuelleWeit(s);
   if (zustand !== 'fern') return;
@@ -562,7 +566,7 @@ function fuelleWeit(s){
   logo(K.children[0], p); const [o, n, m] = K.children[1].children;
   setze(o.children[0], r ? airline : nr); setze(n.children[0], s.min != null ? `Noch ${dauer(s.min)}` : s.rest != null && !unten ? `Noch ${km(s.rest)}` : unten && r ? s.art === 'gelandet' ? 'Gelandet' : 'Vor dem Start' : `${km(fernVonDir)} entfernt`); setze(n.children[1], hoehe);
   setze(m.children[0], r ? `${kurz} · ${nr}` : fern.reg); setze(m.children[1], tempo);
-  welt3.zeige(fern, s, { W, H, u, dunkel, links: 300 * u, oben: 262 * u, rechts: 180 * u, unten: H - 385 * u });
+  pruefeBild(); welt3.zeige(fern, s, { W, H, u, dunkel, links: 300 * u, oben: 262 * u, rechts: 180 * u, unten: H - (ohneBild ? 270 : 385) * u });
 }
 const fernHinweis = t => { const d = document.createElement('div'); d.className = 'hinweis'; d.textContent = t; $('fernTreffer').replaceChildren(d); };
 // Steht er gerade am Himmel? Das sagt das Schild rechts im Treffer.
