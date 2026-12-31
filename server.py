@@ -38,6 +38,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
+import musik
+
 ROOT = Path(__file__).resolve().parent
 UA = "flugfenster/0.2 (privates Hobbyprojekt)"
 DATEN = Path(os.environ.get("FLUGFENSTER_DATEN") or ROOT / "daten")
@@ -1073,6 +1075,8 @@ class Handler(SimpleHTTPRequestHandler):
             j = json.loads(roh.decode("utf-8") or "{}")
             if u.path == "/api/einstellungen":
                 return self.send_json(200, speichere_einstellungen(j))
+            if u.path == "/api/musik":
+                return self.send_json(200, musik.tu(j.get("tun")))
             if u.path == "/api/puls":
                 PULS.update(zeit=time.time(), version=str(j.get("version"))[:60])
                 return self.send_json(200, {"ok": True})
@@ -1128,6 +1132,8 @@ class Handler(SimpleHTTPRequestHandler):
                 if not re.fullmatch(r"[0-9a-f]{6}", hx) or not re.fullmatch(r"[A-Z0-9]{2,8}", cs):
                     return self.send_json(400, {"error": "ICAO-Code und Rufzeichen angeben"})
                 return self.send_json(200, {"punkte": cached(("spur", hx, cs), 1800, lambda: spur(hx, cs))})
+            if u.path == "/api/musik":
+                return self.send_json(200, cached(("musik",), 1, lambda: (musik.stand(), None)))
             if u.path == "/api/status":
                 return self.send_json(200, {"version": VERSION, "puls": PULS})
             if u.path == "/api/einstellungen":

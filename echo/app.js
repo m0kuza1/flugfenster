@@ -5,6 +5,7 @@ import { form } from './formen.js';
 import { Weltkarte, stand, aufBahn } from './fern.js';
 import { besteRoute } from './strecke.js';
 import { Gross } from './gross.js';
+import { Musik } from './musik.js';
 
 const $ = id => document.getElementById(id), rad = d => d * Math.PI / 180;
 const q = new URLSearchParams(location.search), DEMO = q.has('demo');
@@ -276,7 +277,7 @@ function maleFlieger(){
 
 // ---------- Inseln ----------
 let held = null, zustand = 'ruhig', reiter = 'flug', gewaehlt = 0, offenSeit = 0;
-const A = { ruhig: $('aRuhig'), pille: $('aPille'), karte: $('aKarte'), mehr: $('aMehr'), liste: $('aListe'), einst: $('aEinst'), fern: $('aFern'), gross: $('aGross') };
+const A = { ruhig: $('aRuhig'), pille: $('aPille'), karte: $('aKarte'), mehr: $('aMehr'), liste: $('aListe'), einst: $('aEinst'), musik: $('aMusik'), fern: $('aFern'), gross: $('aGross') };
 const heim = () => schau || S.ansicht === 'gross' ? 'gross' : 'karte';      // was der Reiter Flug zeigt
 const istGross = (z = zustand) => z === 'gross' || z === 'daten';      // daten = großes Flugzeug mit allen Werten darunter
 const istWeit = (z = zustand) => z === 'weit' || z === 'weitdaten';      // dasselbe für den verfolgten Flug
@@ -296,9 +297,9 @@ inselA.beiStart = () => { inselGlas.el.style.transitionDuration = '.09s'; inselG
 inselA.beiRuhe = r => { legeGlas(inselGlas, r); inselGlas.el.style.transitionDuration = '.35s'; inselGlas.el.style.opacity = 1; };
 
 // Dock: liegt immer an derselben Stelle, die Markierung dehnt sich beim Wechsel wie ein Tropfen
-const REITER = ['flug', 'map', 'liste', 'einst'], tasten = $('tasten'), marke = new Insel($('marke'), { x: 0, y: 0, w: 128 * u, h: 80 * u, r: 40 * u });
+const REITER = ['flug', 'map', 'liste', 'einst'], PANEL = ['liste', 'einst', 'musik'], tasten = $('tasten'), marke = new Insel($('marke'), { x: 0, y: 0, w: 128 * u, h: 80 * u, r: 40 * u });
 const dockOrt = () => { const w = 556 * u; return { x: (600 * u + W - w) / 2, y: H - 136 * u, w, h: 100 * u, r: 50 * u }; };
-const markeOrt = () => { const d = dockOrt(), i = REITER.indexOf(reiter); return { x: d.x + 10 * u + i * 136 * u, y: d.y + 10 * u, w: 128 * u, h: 80 * u, r: 40 * u }; };
+const markeOrt = () => { const d = dockOrt(), i = REITER.indexOf(reiter); const s = 544 / REITER.length; return { x: d.x + 10 * u + i * s * u, y: d.y + 10 * u, w: (s - 8) * u, h: 80 * u, r: 40 * u }; };
 function zeigeReiter(sofort){
   tasten.querySelectorAll('button').forEach(b => b.classList.toggle('an', b.dataset.r === reiter));
   const n = markeOrt(), a = marke.f.ziel(); if (sofort) return marke.springe(n); if (Math.abs(n.x - a.x) < 1) return;
@@ -307,24 +308,25 @@ function zeigeReiter(sofort){
   marke.schlucke({ ...weit, x: rechts ? a.x + (n.x - a.x) * .25 : n.x, w: n.w + Math.abs(n.x - a.x) * .75 }, n, () => {});
 }
 function gehe(r){
-  offenSeit = Date.now(); const z = r === 'liste' || r === 'einst' ? r : !flieger.get(held) ? 'ruhig' : r === 'map' ? 'pille' : heim();
+  offenSeit = Date.now(); const z = PANEL.includes(r) ? r : !flieger.get(held) ? 'ruhig' : r === 'map' ? 'pille' : heim();
   reiter = r; zeigeReiter(); zeigeA(z);
 }
 tasten.addEventListener('click', e => { const b = e.target.closest('button'); if (b) gehe(b.dataset.r); });
 function stelleGroessen(){
-  for (const z of ['karte', 'liste', 'einst', 'fern']) A[z].style.height = H - 44 * u + 'px';
+  for (const z of ['karte', 'liste', 'einst', 'musik', 'fern']) A[z].style.height = H - 44 * u + 'px';
   A.mehr.style.cssText += `;left:${600 * u}px;width:${W - 640 * u}px;height:${H - 44 * u}px`;
-  const d = dockOrt(); Object.assign(tasten.style, { left: d.x + 'px', top: d.y + 'px', width: d.w + 'px' }); Object.assign($('schau').style, { left: d.x + 'px', top: d.y + 'px', width: d.w + 'px', height: d.h + 'px' }); Object.assign($('fernWahl').style, { left: d.x + 'px', top: H - 212 * u + 'px', width: d.w + 'px' }); Object.assign($('routeLos').style, { left: d.x + 'px', top: H - 212 * u + 'px' }); legeGlas(dockGlas, d); zeigeReiter(true);
+  const d = dockOrt(); Object.assign(tasten.style, { left: d.x + 'px', top: d.y + 'px', width: d.w + 'px' }); Object.assign($('schau').style, { left: d.x + 'px', top: d.y + 'px', width: d.w + 'px', height: d.h + 'px' }); Object.assign($('fernWahl').style, { left: d.x + 'px', top: H - 212 * u + 'px', width: d.w + 'px' }); Object.assign($('routeLos').style, { left: d.x + 'px', top: H - 212 * u + 'px' }); Object.assign($('muMini').style, { left: d.x + d.w - 300 * u + 'px', top: H - 212 * u + 'px' }); legeGlas(dockGlas, d); zeigeReiter(true);
 }
 function gestaffelt(el, start, schritt, art){ el.querySelectorAll('[data-s]').forEach((e, i) => blendeEin(e, { warte: start + i * schritt, ...art })); }
 function zeigeA(z){
   if (zustand === z) return; inselA.fertig(); const alt = zustand, hA = haupt(alt), hZ = haupt(z); zustand = z;
-  if (z !== 'ruhig') { reiter = { pille: 'map', liste: 'liste', einst: 'einst', fern: 'liste', weit: 'liste', weitdaten: 'liste' }[z] || 'flug'; if (fernOffen(z) && fern && fern.blick) reiter = 'flug'; zeigeReiter(); }
+  if (z !== 'ruhig') { reiter = { pille: 'map', liste: 'liste', einst: 'einst', musik: 'musik', fern: 'liste', weit: 'liste', weitdaten: 'liste' }[z] || 'flug'; if (fernOffen(z) && fern && fern.blick) reiter = 'flug'; zeigeReiter(); }
   if (!fernOffen(z)) blickWeg();
+  document.body.classList.toggle('musikAn', z === 'musik'); musik.zeige(z === 'musik');
   fuelle(); fuelleListe(); fuelleFern(); if (istGross(z)) fuelleGross(); offenSeit = Date.now(); document.body.classList.toggle('mehrAuf', z === 'mehr'); document.body.classList.toggle('fernAn', z === 'fern'); document.body.classList.toggle('weitAn', istWeit(z)); document.body.classList.toggle('grossAn', flach(z)); document.body.classList.toggle('datenAn', z === 'daten' || z === 'weitdaten');
   if (istWeit(z) !== istWeit(alt)) stimmung();
   if (z !== 'fern') welt2.ruh(); if (!istWeit(z)) welt3.ruh(); if (istGross(alt) !== istGross(z)) frei = 0; zoomKlasse();
-  if (!schau) { if (fernOffen(z)) { if (!fern || !fern.blick) merkeAuf(true); } else if (z !== 'liste' && z !== 'einst') merkeAuf(false); }
+  if (!schau) { if (fernOffen(z)) { if (!fern || !fern.blick) merkeAuf(true); } else if (!PANEL.includes(z)) merkeAuf(false); }
   if (alt === 'mehr') blendeAus(A.mehr, 90);
   const rein = warte => {
     if (hZ === hA) return;
@@ -342,6 +344,9 @@ function zeigeA(z){
   if (z === 'daten' || z === 'weitdaten') gestaffelt(gross.e.daten, 160, 26, { dy: 26, s: 1 });
   folge(klein(z) !== klein(alt) || istGross(z) || istGross(alt)); routeKnopf();
 }
+// Musik gibt es nur, wo der Server sie meldet: dann kommt ein fünfter Reiter dazu
+const musik = new Musik(POST, da => { if (da) REITER.push('musik'); else { REITER.length = 4; if (zustand === 'musik') gehe('flug'); } zeigeReiter(true); });
+$('muMini').onclick = () => gehe('musik');
 let wegP = null;
 const wegF = new Federn({ p: 0 });
 function weg(vonVorn){                                    // Fortschrittsbalken und Flieger darauf
@@ -406,7 +411,7 @@ const unterwegs = () => sichtbar().filter(x => !parkt(x.p));
 function waehle(hex, vonHand, seite = 0){
   if (vonHand) { gewaehlt = Date.now(); frei = 0; }
   if (held === hex && hex) { if (vonHand) folge(true); return; }
-  inselA.fertig(); held = hex; wegP = null; const p = flieger.get(hex), panel = ['liste', 'einst', 'fern', 'weit', 'weitdaten'].includes(zustand);
+  inselA.fertig(); held = hex; wegP = null; const p = flieger.get(hex), panel = ['liste', 'einst', 'musik', 'fern', 'weit', 'weitdaten'].includes(zustand);
   if (!p) { held = null; if (!panel) zeigeA('ruhig'); return; }
   maleFlieger();
   if (panel) return folge(true);
@@ -439,7 +444,7 @@ function takt(){
   const liste = entscheide(); fuelle(); if (['karte', 'mehr'].includes(zustand)) weg(false); if (istGross()) fuelleGross(); fuelleListe(); fuelleFern(); maleFlieger(); stimmung(); routeKnopf();
   for (const p of flieger.values()) if (p.neu) { p.neu = false; zeigeWelt(); break; }
   // Nach einer Minute ohne Berührung zurück zum Flug. Die große Karte bleibt, wenn man sie gewählt hat.
-  if (Date.now() - offenSeit > 60000 && (['mehr', 'daten', 'liste', 'einst'].includes(zustand) || zustand === 'karte' && heim() === 'gross') && document.activeElement !== $('ort') && document.activeElement !== $('nummer') && !fernSucht && $('fzModal').hidden) fernAuf && fern && zustand !== 'karte' && zustand !== 'daten' && zustand !== 'mehr' ? zeigeA(fernArt()) : gehe('flug');
+  if (Date.now() - offenSeit > 60000 && (['mehr', 'daten', 'liste', 'einst'].includes(zustand) || zustand === 'musik' && !musik.j.laeuft && !musik.j.koppelt || zustand === 'karte' && heim() === 'gross') && document.activeElement !== $('ort') && document.activeElement !== $('nummer') && !fernSucht && $('fzModal').hidden) fernAuf && fern && zustand !== 'karte' && zustand !== 'daten' && zustand !== 'mehr' ? zeigeA(fernArt()) : gehe('flug');
   if (istWeit() && welt3.frei && Date.now() - offenSeit > 60000) welt3.zurueck(); zoomKlasse();
   if (zustand === 'weitdaten' && Date.now() - offenSeit > 60000) zeigeA('weit');
 }
@@ -682,7 +687,7 @@ function tippKarte(art, e){ if (art !== 'tipp' || schau || !istGross() || !e) re
 function blaettern(art){ if (schau) return schritt(schau.i + (art === 'links' ? 1 : -1)); const l = unterwegs(), i = l.findIndex(x => x.p.hex === held), n = l.length; if (n > 1 || n && i < 0) waehle(l[art === 'links' ? (i + 1) % n : (Math.max(i, 0) + n - 1) % n].p.hex, true, art === 'links' ? 1 : -1); }
 tippen($('a'), art => {
   if ((zustand === 'fern' || istWeit()) && (art === 'links' || art === 'rechts')) return fernBlaettern(art);
-  if (['liste', 'einst', 'fern'].includes(zustand)) return;
+  if (['liste', 'einst', 'musik', 'fern'].includes(zustand)) return;
   if (istWeit()) { if (art) zeigeA(zustand === 'weit' ? 'weitdaten' : 'weit'); return; }
   if (art === 'links' || art === 'rechts') blaettern(art);
   else if (zustand === 'ruhig') return;
@@ -744,7 +749,7 @@ function los(e){
   const g = geste; geste = null;
   if (g.weit < 12 * u) {
     const best = fliegerBei(e, 60 * u);
-    if (best) { if (zustand === 'liste' || zustand === 'einst') gehe('flug'); waehle(best.hex, true); } else if (zustand === 'liste' || zustand === 'einst') gehe('flug'); else if (zustand === 'karte') zeigeA('pille'); else if (zustand === 'pille') zeigeA('karte');
+    if (best) { if (PANEL.includes(zustand)) gehe('flug'); waehle(best.hex, true); } else if (PANEL.includes(zustand)) gehe('flug'); else if (zustand === 'karte') zeigeA('pille'); else if (zustand === 'pille') zeigeA('karte');
     return;
   }
   schwung(g);
