@@ -30,6 +30,7 @@ button,input{font:inherit;color:inherit;border:0;background:none;outline:0;text-
 .stufe{will-change:transform;opacity:0;transition:opacity .38s;pointer-events:none}
 .stufe.an{opacity:1}
 .punkt{width:0;height:0;will-change:transform;pointer-events:none}
+#nord{position:absolute;left:0;top:0}#nord b{position:absolute;left:calc(-14*var(--u));top:calc(-52*var(--u));width:calc(28*var(--u));height:calc(28*var(--u));line-height:calc(28*var(--u));text-align:center;font-weight:700;font-size:calc(19*var(--u));border-radius:50%;background:var(--chip);color:var(--chiptext)}
 .ich i{position:absolute;left:calc(-13*var(--u));top:calc(-13*var(--u));width:calc(26*var(--u));height:calc(26*var(--u));border-radius:50%;background:var(--blau);border:calc(5*var(--u)) solid #fff;box-shadow:0 2px 8px rgba(37,41,64,.35)}
 .welle{position:absolute;left:calc(-90*var(--u));top:calc(-90*var(--u));width:calc(180*var(--u));height:calc(180*var(--u));border-radius:50%;border:calc(3*var(--u)) solid var(--blau);opacity:0;will-change:transform,opacity;animation:welle 4.2s cubic-bezier(.2,.6,.3,1) infinite}
 @keyframes welle{0%{transform:scale(.12);opacity:.6}100%{transform:scale(1);opacity:0}}
@@ -238,7 +239,7 @@ div.treffer{opacity:.75}#fernTreffer .breit{margin:0 0 calc(14*var(--u))}#nahUeb
 .gz div{display:flex;justify-content:space-between;gap:calc(20*var(--u))}.gpille .go{font-weight:600;font-size:calc(40*var(--u))}.gpille .gw.gm{color:var(--navy);font-weight:600;font-size:calc(30*var(--u))}.gpille .go span:first-child{overflow:hidden;text-overflow:ellipsis}.gpille .gw{color:var(--grau);font-size:calc(25*var(--u))}
 </style></head>
 <body>
-<div id="welt"><div class="punkt ich" id="ich"><svg class="ringe" viewBox="0 0 1120 1120"><circle cx="560" cy="560" r="180" opacity=".5"/><circle cx="560" cy="560" r="360" opacity=".3"/><circle cx="560" cy="560" r="550" opacity=".18"/></svg><span class="faden" id="faden"></span><span class="welle"></span><i></i></div></div>
+<div id="welt"><div class="punkt ich" id="ich"><svg class="ringe" viewBox="0 0 1120 1120"><circle cx="560" cy="560" r="180" opacity=".5"/><circle cx="560" cy="560" r="360" opacity=".3"/><circle cx="560" cy="560" r="550" opacity=".18"/></svg><span class="faden" id="faden"></span><span class="welle"></span><i></i><span id="nord" hidden><b>N</b></span></div></div>
 <div id="fern" class="weltk"></div><div id="fernWeit" class="weltk"></div>
 <div id="linie"></div>
 <div id="gross"></div>
@@ -266,7 +267,7 @@ div.treffer{opacity:.75}#fernTreffer .breit{margin:0 0 calc(14*var(--u))}#nahUeb
   <div class="gpille" id="aGross"><div class="logo"></div><div class="gz"><div class="go"><span></span></div><div class="gw gm"><span></span><span></span></div><div class="gw"><span></span><span></span></div></div></div>
   <div class="mehr" id="aMehr" data-fest></div>
   <div class="blatt" id="aListe"><div class="titel">Flüge</div><div class="rolle">
-    <div class="ortzeile"><input class="feld" id="nummer" placeholder="Flugnummer, z. B. LH 400" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" enterkeyhint="search"><button class="knopf" id="nummerLos" type="button">Suchen</button></div><div id="fernTreffer"></div>
+    <div class="ortzeile"><input class="feld" id="nummer" placeholder="LH 400 oder FRA JFK" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14" enterkeyhint="search"><button class="knopf" id="nummerLos" type="button">Suchen</button></div><div id="fernTreffer"></div>
     <div id="fernBox" hidden><div class="ueb">Verfolgt</div><div id="fernZeilen"></div></div><div class="ueb" id="nahUeb">In deiner Nähe</div>
     <div id="zeilen"></div></div></div>
   <div class="blatt" id="aEinst"><div class="titel">Einstellungen</div><div class="rolle">
@@ -274,6 +275,7 @@ div.treffer{opacity:.75}#fernTreffer .breit{margin:0 0 calc(14*var(--u))}#nahUeb
     <div class="ueb">Darstellung</div><div class="wahl" id="modus"></div>
     <div class="ueb">Fluganzeige</div><div class="wahl" id="ansicht"></div>
     <div class="ueb">Umkreis</div><div class="regler" id="rad"><button type="button" aria-label="Umkreis kleiner">−</button><div class="bahn" role="slider" tabindex="0" aria-label="Umkreis"><b></b><i><u></u></i><s></s></div><button type="button" aria-label="Umkreis größer">+</button></div>
+    <div class="ueb">Blickrichtung</div><div class="regler" id="blick"><button type="button" aria-label="Weiter nach links">−</button><div class="bahn" role="slider" tabindex="0" aria-label="Blickrichtung"><b></b><i><u></u></i><s></s></div><button type="button" aria-label="Weiter nach rechts">+</button></div><div class="hinweis">Wohin schaust du, wenn du auf das Gerät guckst? Handy-Kompass in diese Richtung halten und die Gradzahl einstellen. Die Karte dreht sich mit.</div>
     <div class="ueb">Vorschau</div><button class="knopf breit" id="schauLos" type="button">Vorschau starten</button>
     <div class="quelle">Flugdaten: adsb.fi, adsb.lol, adsbdb.com<br>Karte: © OpenStreetMap, OpenMapTiles, OpenFreeMap<br>Version <span id="ver"></span></div>
   </div></div>

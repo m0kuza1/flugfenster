@@ -7,6 +7,7 @@ keinen direkten Browser-Abruf (CORS) erlaubt:
   /api/ac?lat=..&lon=..&dist=..   Flugzeuge im Umkreis (adsb.fi, Ersatz adsb.lol, dist in Seemeilen)
   /api/route?cs=THA318            Start- und Zielflughafen (adsbdb.com)
   /api/suche?q=LH400              Flug weltweit finden (Flugnummer, Rufzeichen oder Kennzeichen), &strecke=1 sucht auf der Strecke
+  /api/strecke?von=FRA&nach=IAD   Alle Flüge, die gerade auf dieser Strecke unterwegs sind
   /api/flug?hex=3c6705            Position eines verfolgten Flugzeugs, egal wo
 
 Für die Echo-Ansicht (/echo/) dazu: Airline-Logos, Ortssuche, Einstellungen,
@@ -19,6 +20,7 @@ Nur Python-Standardbibliothek. Start:  python3 server.py [--port 8765] [--lan]
 """
 import argparse
 import csv
+import gzip
 import io
 import json
 import math
@@ -46,7 +48,7 @@ AC_QUELLEN = ("https://opendata.adsb.fi/api/v3/lat/{lat:.4f}/lon/{lon:.4f}/dist/
 LOGO_QUELLEN = ("https://raw.githubusercontent.com/Jxck-S/airline-logos/main/flightaware_logos/{}.png",
                 "https://raw.githubusercontent.com/Jxck-S/airline-logos/main/radarbox_logos/{}.png")
 OPENSKY_DB_URL = "https://s3.opensky-network.org/data-samples/metadata/aircraftDatabase.zip"
-EINST_FELDER = {"lat": (-85, 85), "lon": (-180, 180), "alt": (0, 5000), "rad": (1, 80)}
+EINST_FELDER = {"lat": (-85, 85), "lon": (-180, 180), "alt": (0, 5000), "rad": (1, 80), "blick": (0, 359)}
 PULS = {"zeit": 0, "version": None}
 AC_TTL = 1.5        # Sekunden: frische Live-Daten im 2-Sekunden-Takt, sicher im 1/s-Limit
 ROUTE_TTL = 6 * 3600
@@ -364,6 +366,108 @@ def suche_flug(text, strecke=False):
             return {**antwort, "sicher": True, "ac": ac[:1]}, None
     # bekannt: Gibt es zu der Nummer überhaupt eine Airline? weiter: Lohnt die Suche auf der Strecke?
     return {**antwort, "sicher": False, "ac": [], "bekannt": bool(versuche), "weiter": bool(r.get("icao"))}, None
+
+
+# ---------- Alle Flüge einer Strecke ----------
+# Offene Liste (VRS, gepflegt von Freiwilligen): welches Rufzeichen fliegt welche Strecke. Rund 5 MB, wird alle zwei Wochen neu geholt
+VRS = "https://vrs-standing-data.adsb.lol/"
+_vrs_lock = threading.Lock()
+
+
+def vrs_datei(name):
+    pfad = DATEN / "strecken" / name
+    with _vrs_lock:
+        if pfad.is_file() and time.time() - pfad.stat().st_mtime < 14 * 86400:
+            return pfad
+        try:
+            req = urllib.request.Request(VRS + name, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                roh = r.read()
+            gzip.decompress(roh)                           # kaputte Datei gar nicht erst ablegen
+            schreibe(pfad, roh)
+        except Exception:
+            if not pfad.is_file():
+                raise
+    return pfad
+
+
+def flughaefen(codes):
+    """IATA- oder ICAO-Kürzel zu Flughäfen."""
+    funde = {}
+    with gzip.open(vrs_datei("airports.csv.gz"), "rt", encoding="utf-8-sig", newline="") as f:
+        for a in csv.DictReader(f):
+            for c in codes:
+                if c in (a["IATA"], a["ICAO"]) and (c not in funde or a["ICAO"] == c):
+                    funde[c] = {"iata": a["IATA"] or None, "icao": a["ICAO"], "name": a["Name"], "country": a["CountryISO2"],
+                                "city": STADT.get(a["IATA"]) or a["Location"] or a["Name"], "lat": float(a["Latitude"]),
+                                "lon": float(a["Longitude"]), "hoehe": round(float(a["AltitudeFeet"] or 0) * .3048)}
+    return funde
+
+
+def rufzeichen(o, z):
+    paar, funde = f"{o['icao']}-{z['icao']}".encode(), set()
+    with gzip.open(vrs_datei("routes.csv.gz"), "rb") as f:
+        for zeile in f:
+            if paar in zeile:
+                funde.add(zeile.split(b",", 1)[0].decode().strip())
+    return funde
+
+
+def suche_paar(von, nach):
+    """Alle Flugzeuge, die gerade von A nach B unterwegs sind: Strecke in Kreisen absuchen und mit der Liste vergleichen."""
+    ap = flughaefen({von, nach})
+    if von not in ap or nach not in ap:
+        return {"fehlt": [c for c in (von, nach) if c not in ap], "ac": []}, 3600
+    o, z = ap[von], ap[nach]
+    bekannt = cached(("paar", o["icao"], z["icao"]), 86400, lambda: (rufzeichen(o, z), None))
+    if not bekannt:
+        return {"von": o, "nach": z, "ac": [], "ganz": True, "bekannt": 0}, 3600
+    firmen, funde, fraglich = {c[:3] for c in bekannt}, {}, {}
+    n, schluss = max(1, math.ceil(km(o["lat"], o["lon"], z["lat"], z["lon"]) / 750)), time.monotonic() + 30
+    offen = [(i, 0) for i in range(n)]                     # Abschnitte; was ausfällt, kommt am Ende noch einmal dran
+    fehlt = 0
+    while offen:
+        i, mal = offen.pop(0)
+        if time.monotonic() > schluss:
+            fehlt += 1 + len(offen)
+            break
+        la, lo = zwischenpunkt(o, z, (i + .5) / n)
+        try:
+            ac = cached(("ac", round(la, 3), round(lo, 3), 250), 20, lambda: fetch_aircraft(la, lo, 250))["ac"]
+        except Exception:
+            if mal:
+                fehlt += 1
+            else:
+                offen.append((i, 1))
+                time.sleep(1.2)
+            continue
+        for a in ac:
+            cs = (a.get("flight") or "").strip()
+            if a.get("alt_baro") == "ground":             # am Start zählt mit, am Ziel ist er schon da
+                if cs in bekannt and km(o["lat"], o["lon"], a["lat"], a["lon"]) < 8:
+                    funde[a["hex"]] = a
+            elif len(cs) > 3 and passt({"origin": o, "destination": z}, a):
+                if cs in bekannt:
+                    funde[a["hex"]] = a
+                elif cs[:3] in firmen:
+                    fraglich[a["hex"]] = a
+
+    def mit_route(a):
+        try:
+            r = route_zu(a["flight"].strip())
+        except Exception:
+            r = {"found": False}
+        ja = r["found"] and any((x["origin"]["icao"], x["destination"]["icao"]) == (o["icao"], z["icao"]) for x in [r, *r["andere"]])
+        if not ja and a["hex"] not in funde:
+            return None
+        cs = a["flight"].strip()
+        return {**a, "route": {"found": True, "iata": r.get("iata") if ja else None, "icao": cs, "airline": r.get("airline") if ja else None,
+                               "origin": o, "destination": z, "andere": []}}
+    ziel = lambda a: km(a["lat"], a["lon"], z["lat"], z["lon"])
+    liste = sorted(funde.values(), key=ziel) + sorted((a for h, a in fraglich.items() if h not in funde), key=ziel)[:16]
+    with ThreadPoolExecutor(4) as ex:
+        ac = [a for a in ex.map(mit_route, liste) if a]
+    return {"von": o, "nach": z, "ac": sorted(ac, key=ziel)[:20], "ganz": not fehlt, "bekannt": len(bekannt)}, 5 if fehlt else None
 
 
 def sauberer_flug(f):
@@ -776,10 +880,11 @@ class Handler(SimpleHTTPRequestHandler):
             if karte:
                 if not roh.startswith(b"\x89PNG"):
                     raise ValueError("kein PNG")
-                ort = karte.name.split("_")[0]          # Karten alter Standorte wegräumen
+                blick = lambda n: (re.search(r"_g\d+", n) or [""])[0]
+                ort = karte.name.split("_")[0], blick(karte.name)          # Karten alter Standorte und Blickrichtungen wegräumen
                 if karte.parent.is_dir():
                     for alt in karte.parent.glob("*.png"):
-                        if alt.name.split("_")[0] != ort:
+                        if (alt.name.split("_")[0], blick(alt.name)) != ort:
                             alt.unlink()
                 schreibe(karte, roh)
                 return self.send_json(200, {"ok": True})
@@ -825,6 +930,11 @@ class Handler(SimpleHTTPRequestHandler):
                 text = q.get("q", "").strip()[:20]
                 strecke = q.get("strecke") == "1"
                 return self.send_json(200, cached(("suche", text.upper(), strecke), 15, lambda: suche_flug(text, strecke)))
+            if u.path == "/api/strecke":
+                von, nach = (re.sub(r"[^A-Z]", "", q.get(k, "").upper()) for k in ("von", "nach"))
+                if not all(re.fullmatch(r"[A-Z]{3,4}", c) for c in (von, nach)) or von == nach:
+                    return self.send_json(400, {"error": "zwei Flughäfen angeben"})
+                return self.send_json(200, cached(("strecke", von, nach), 30, lambda: suche_paar(von, nach)))
             if u.path == "/api/flug":
                 hx = q.get("hex", "").lower()
                 if not re.fullmatch(r"[0-9a-f~]{6,7}", hx):

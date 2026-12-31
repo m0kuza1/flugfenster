@@ -34,7 +34,7 @@ export function stil(f, dunkel){
     ] };
 }
 export const kante = breitePx => Math.max(1280, Math.min(2560, Math.round(breitePx * 2 / 128) * 128));
-export const schluessel = (lat, lon, N, R, dunkel) => `${lat.toFixed(4)}x${lon.toFixed(4)}_${N}_${R}_s${STIL}${dunkel ? 'd' : ''}`.replace(/-/g, 'm');
+export const schluessel = (lat, lon, N, R, dunkel, blick = 0) => `${lat.toFixed(4)}x${lon.toFixed(4)}_${N}_${R}_s${STIL}${dunkel ? 'd' : ''}${blick ? '_g' + blick : ''}`.replace(/-/g, 'm');
 
 export async function ladeMapLibre(){
   if (!window.maplibregl) await new Promise((ok, nein) => { const s = document.createElement('script'); s.src = 'lib/maplibre-gl.js'; s.onload = ok; s.onerror = nein; document.head.append(s); });
@@ -42,10 +42,11 @@ export async function ladeMapLibre(){
 function lade(src){ return new Promise((ok, nein) => { const b = new Image(); b.onload = () => ok(b); b.onerror = nein; b.src = src; }); }
 
 // Ruft fertig(R, bild) für jede Stufe, sobald sie da ist. Vorhandene zuerst, fehlende werden gerechnet.
-export async function karten(lat, lon, N, dunkel, reihenfolge, fertig, aktuell){
+// blick: Himmelsrichtung, die auf dem Bild oben liegt. Die Namen bleiben trotzdem waagerecht
+export async function karten(lat, lon, N, dunkel, blick, reihenfolge, fertig, aktuell){
   const fehlen = [];
   for (const R of reihenfolge) {
-    try { const b = await lade('/api/karte/' + schluessel(lat, lon, N, R, dunkel)); if (!aktuell()) return; fertig(R, b); } catch (e) { fehlen.push(R); }
+    try { const b = await lade('/api/karte/' + schluessel(lat, lon, N, R, dunkel, blick)); if (!aktuell()) return; fertig(R, b); } catch (e) { fehlen.push(R); }
   }
   if (!fehlen.length || !aktuell()) return;
   await ladeMapLibre();
@@ -56,12 +57,12 @@ export async function karten(lat, lon, N, dunkel, reihenfolge, fertig, aktuell){
     karte = new ml.Map({ container: el, style: stil(N / 2560, dunkel), center: [lon, lat], zoom: 10, interactive: false, attributionControl: false, fadeDuration: 0, pixelRatio: 1, preserveDrawingBuffer: true, maxTileCacheSize: 20 });
     for (const R of fehlen) {
       const mpp = 2000 * R / N;
-      karte.jumpTo({ center: [lon, lat], zoom: Math.log2(40075016.686 * Math.cos(lat * Math.PI / 180) / (512 * mpp)) });
+      karte.jumpTo({ center: [lon, lat], bearing: blick, zoom: Math.log2(40075016.686 * Math.cos(lat * Math.PI / 180) / (512 * mpp)) });
       await new Promise((ok, nein) => { const z = setTimeout(() => nein(new Error('Karte lädt zu lange')), 90000); karte.once('idle', () => { clearTimeout(z); ok(); }); karte.triggerRepaint(); });
       if (!aktuell()) return;
       if (!karte.areTilesLoaded()) throw new Error('Karte unvollständig');
       const png = await new Promise(ok => karte.getCanvas().toBlob(ok, 'image/png'));
-      const key = schluessel(lat, lon, N, R, dunkel);
+      const key = schluessel(lat, lon, N, R, dunkel, blick);
       const r = await fetch('/api/karte/' + key, { method: 'POST', headers: { 'X-Flugfenster': '1' }, body: png });
       const url = r.ok ? '/api/karte/' + key : URL.createObjectURL(png);
       const b = await lade(url); if (!aktuell()) return; fertig(R, b);
