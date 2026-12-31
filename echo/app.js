@@ -1,5 +1,5 @@
 import { tastatur } from './tastatur.js';
-import { Federn, Insel, AUF, ZU, jetzt, spieleBilder, blendeEin, blendeAus } from './feder.js';
+import { Federn, Insel, AUF, ZU, jetzt, spieleBilder, blendeEin, blendeAus, zeigInhalt } from './feder.js';
 import { STUFEN, GLAS, kante, karten, unscharf } from './karte.js';
 import { form } from './formen.js';
 import { Weltkarte, stand, aufBahn } from './fern.js';
@@ -190,7 +190,9 @@ function zeigeWelt(sofort){
   for (const p of flieger.values()) if (p.el) { p.el.style.transform = ''; spieleBilder(p.el, cs.map((c, i) => ({ transform: bild(c, wo(p, t0 + zeiten[i])), offset: zeiten[i] / ende })), t0, ende); }
   clearTimeout(welt._z); if (rest > 0) welt._z = setTimeout(zeigeWelt, rest + 20);
 }
-function fahre(ziel, art = { resp: .85, damp: .9 }){ kam.nach(ziel, art); kamEnde = jetzt() + 1500; welt._steht = -1; zeigeWelt(); }
+function fahre(ziel, art = { resp: .85, damp: .9 }){ kam.nach(ziel, art); kamEnde = jetzt() + 1500; welt._steht = -1;
+  // Erst die Antwort auf den Finger zeigen, dann Karte und Flieger durchrechnen: das dauert auf dem Echo eine Zehntelsekunde
+  clearTimeout(welt._f); welt._f = setTimeout(() => { kamEnde = Math.max(kamEnde, jetzt() + 1400); zeigeWelt(); }, 34); }
 const grenzen = () => ({ min: Math.log(Math.max(W, H) / 150000), max: Math.log(W / 7000) });
 function ausschnitt(){                                    // Du und das Flugzeug im freien Teil des Bildschirms
   const breit = !['pille', 'ruhig'].includes(zustand), links = breit ? 620 * u : 0, oben = breit ? 30 * u : 110 * u, unten = 130 * u;
@@ -225,7 +227,7 @@ function ladeKarten(wechsel){
     nach ? nach[1].after(b) : welt.prepend(b); stufen.set(R, b); document.body.classList.add('karteDa');
     for (const g of glaeser) { const i = new Image(); i.src = url; g.b.set(R, i); g.el.append(i); }
     welt._steht = -1; zeigeWelt();
-  }, da).then(() => { kartenFehler = 0; return da() && karten(S.lat, S.lon, N, !m, S.blick, STUFEN, () => {}, da); })            // andere Darstellung schon mal vorbereiten
+  }, da).then(() => { kartenFehler = 0; return da() && karten(S.lat, S.lon, N, !m, S.blick, STUFEN, () => {}, da, true); })            // andere Darstellung schon mal vorbereiten
     .catch(e => {
       console.warn('Karte', e); if (!da()) return; const n = kartenFehler++;
       // Dreimal gescheitert und noch gar keine Karte da: Seite einmal frisch starten, das räumt den Grafikspeicher auf. Höchstens alle 30 Minuten
@@ -336,7 +338,7 @@ function zeigeA(z){
   const g = formA(z);
   if (!klein(z) && !klein(alt) && hZ !== hA && alt !== 'mehr' && !flach(z) && !flach(alt)) inselA.schlucke({ ...g, x: g.x + g.w * .03, w: g.w * .92, h: g.h * .9, r: 58 * u }, g, () => rein(0));
   else { inselA.nach(g, klein(z) || alt === 'mehr' ? ZU : AUF); rein(50); }
-  if (z === 'mehr') { A.mehr.style.visibility = 'visible'; gestaffelt(A.mehr, 110, 34, { dx: -50, dy: 0 }); }
+  if (z === 'mehr') { zeigInhalt(A.mehr); gestaffelt(A.mehr, 110, 34, { dx: -50, dy: 0 }); }
   if (z === 'daten' || z === 'weitdaten') gestaffelt(gross.e.daten, 160, 26, { dy: 26, s: 1 });
   folge(klein(z) !== klein(alt) || istGross(z) || istGross(alt)); routeKnopf();
 }
@@ -377,7 +379,9 @@ function fuelleGross(seite){
   gross.zeige({ p, l, name, von: r ? [code(r.origin), stadt(r.origin)] : [airline.slice(0, 18), ohneRoute(p)], nach: r ? [code(r.destination), stadt(r.destination)] : [kurz, ''], anteil: w ? w.anteil : null, status: r || p.boden ? status(p, l, w) : '', phase: phase(p, l, w), werte: [
     ['Entfernung', km(l.d)], ['Höhe', hoehe(p, l)], ['Tempo', z0.format(p.gs * 3.6) + ' km/h'], [p.vs < -.5 ? 'Sinkt' : 'Steigt', p.boden ? '' : (Math.abs(p.vs) < .5 ? '0' : z1.format(Math.abs(p.vs))) + ' m/s'],
     ['Ankunft, deine Zeit', w && w.min != null && !p.boden ? uhr(w.min) : ''], ['Noch', w ? km(w.rest) : ''], ['Strecke', w ? km(w.ganz) : ''], ['Zu sehen im', RICHT[Math.round(l.b / 45) % 8]]].filter(x => x[1]) }, seite);
-  pruefeBild(); const f = $('faden'); f.style.width = (l.d * Math.exp(kam.ziel().lk)).toFixed(1) + 'px'; f.style.transform = `rotate(${(l.b - S.blick - 90).toFixed(1)}deg)`;
+  pruefeBild(); const f = $('faden'), fb = l.d * Math.exp(kam.ziel().lk);
+  // Weich nur, wenn die Kamera fährt: eine Breite, die dauernd nachgleitet, lässt den Echo 60-mal pro Sekunde die ganze Seite neu berechnen
+  f.style.transition = Math.abs(fb - (f._b || 0)) > 12 * u ? '' : 'none'; f._b = fb; f.style.width = fb.toFixed(1) + 'px'; f.style.transform = `rotate(${(l.b - S.blick - 90).toFixed(1)}deg)`;
   logo(K.children[0], p); const [o, n, m] = K.children[1].children;
   setze(o.children[0], r ? airline : nummer(p)); setze(n.children[0], km(l.d) + ' entfernt'); setze(n.children[1], hoehe(p, l));
   setze(m.children[0], r ? `${kurz} · ${nummer(p)}` : p.reg); setze(m.children[1], z0.format(p.gs * 3.6) + ' km/h');
@@ -416,7 +420,7 @@ function waehle(hex, vonHand, seite = 0){
     fuelle();
     if (z === 'pille') return blendeEin(A.pille, { dy: 0 });
     blendeEin(A.karte, { dy: 0, s: 1 }); gestaffelt(A.karte, 0, 30, { dx: seite * 70, dy: seite ? 0 : 18 }); weg(true);
-    if (z === 'mehr') { A.mehr.style.visibility = 'visible'; gestaffelt(A.mehr, 140, 34, { dx: -50, dy: 0 }); }
+    if (z === 'mehr') { zeigInhalt(A.mehr); gestaffelt(A.mehr, 140, 34, { dx: -50, dy: 0 }); }
   });
   folge(true);
 }

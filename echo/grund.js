@@ -14,11 +14,19 @@ export function istLeer(bild){
   const c = document.createElement('canvas'); c.width = c.height = 12; const x = c.getContext('2d'); x.drawImage(bild, 0, 0, 12, 12);
   const d = x.getImageData(0, 0, 12, 12).data; for (let i = 3; i < d.length; i += 4) if (d[i] < 200) return true; return false;
 }
+// Das Auslesen eines Bildes hält die ganze Seite an, bis die Grafikeinheit fertig ist. Deshalb erst fragen, ob sie so weit ist
+async function grafikFertig(q){
+  const g = q.getContext('webgl2'); if (!g || !g.fenceSync || g.isContextLost()) return; const s = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!s) return; g.flush();
+  for (let i = 0; i < 250 && !g.isContextLost() && g.getSyncParameter(s, g.SYNC_STATUS) !== g.SIGNALED; i++) await new Promise(ok => setTimeout(ok, 12)); g.deleteSync(s);
+}
+// Vorarbeit macht Pause, solange jemand tippt oder wischt, höchstens aber ein paar Sekunden je Schritt
+let getippt = -1e9; for (const n of ['pointerdown', 'pointermove', 'pointerup']) addEventListener(n, () => getippt = performance.now(), { capture: true, passive: true });
+async function ruhe(lebt){ for (let i = 0; i < 40 && lebt() && performance.now() - getippt < 1800; i++) await new Promise(ok => setTimeout(ok, 150)); }
 // Wartet, bis alles gezeichnet ist. Verliert das Gerät dabei die Grafik, gilt der Versuch als gescheitert.
 // Braucht niemand das Bild mehr, ist sofort Schluss, sonst hielte ein abgebrochener Lauf den nächsten auf.
 function gezeichnet(karte, ms, lebt){
   return new Promise((ok, nein) => {
-    const q = karte.getCanvas(), weg = () => { clearTimeout(z); clearInterval(i); karte.off('idle', da); q.removeEventListener('webglcontextlost', aus); }, da = () => { weg(); istLeer(q) ? nein(new Error('Karte ist leer')) : ok(); }, i = setInterval(() => { if (!lebt()) { weg(); ok(); } }, 80), aus = () => { weg(); nein(new Error('Grafik verloren')); }, z = setTimeout(() => { weg(); nein(new Error('Karte lädt zu lange')); }, ms);
+    const q = karte.getCanvas(), weg = () => { clearTimeout(z); clearInterval(i); karte.off('idle', da); q.removeEventListener('webglcontextlost', aus); }, da = () => { weg(); grafikFertig(q).then(() => istLeer(q) ? nein(new Error('Karte ist leer')) : ok()).catch(nein); }, i = setInterval(() => { if (!lebt()) { weg(); ok(); } }, 80), aus = () => { weg(); nein(new Error('Grafik verloren')); }, z = setTimeout(() => { weg(); nein(new Error('Karte lädt zu lange')); }, ms);
     q.addEventListener('webglcontextlost', aus); karte.on('idle', da); karte.triggerRepaint();
   });
 }
@@ -157,7 +165,7 @@ export class Boden {
     const nx = Math.ceil(w / KACHEL), ny = Math.ceil(h / KACHEL), tw = Math.ceil(w / nx), th = Math.ceil(h / ny), pw = tw + 2 * RAND, ph = th + 2 * RAND, qw = Math.ceil(pw / 4), qh = Math.ceil(ph / 4);
     const aus = document.createElement('canvas'); aus.width = w; aus.height = h; const ax = aus.getContext('2d'), orte = new Map(), mpp = 40075016.686 * Math.cos(rad(latVon(y))) / g;
     const mitte = (u, v) => { const dx = (u - w / 2) / g, dy = (v - h / 2) / g; return [x + dx * co - dy * si, y + dx * si + dy * co]; }, ll = m => [lonVon(m[0]), latVon(m[1])], sicht = (id, an) => k.setPaintProperty(id, id.endsWith('null') ? 'background-opacity' : 'raster-opacity', an ? 1 : 0);
-    let k = null, werte = null; const zeigen = async (hoch, licht, linien) => { sicht('hoch', hoch); sicht('hoch-null', hoch); sicht('licht', licht); sicht('licht-null', licht); for (const l of this.linien || (this.linien = stil(1).layers.filter(l => l.id.startsWith('x-')))) k.setPaintProperty(l.id, l.type + '-opacity', linien ? 1 : 0); await gezeichnet(k, ms, lebt); };
+    let k = null, werte = null; const zeigen = async (hoch, licht, linien) => { if (a.hinten && !a.eilig) await ruhe(lebt); sicht('hoch', hoch); sicht('hoch-null', hoch); sicht('licht', licht); sicht('licht-null', licht); for (const l of this.linien || (this.linien = stil(1).layers.filter(l => l.id.startsWith('x-')))) k.setPaintProperty(l.id, l.type + '-opacity', linien ? 1 : 0); await gezeichnet(k, ms, lebt); };
     // Aus der Nähe an die Gegend anpassen: flaches Land bekommt Form, Berge kippen nicht um
     if (nah) {
       const s = Math.min(pw / w, ph / h); k = this._karte(pw, ph, f, ll([x, y]), zoom + Math.log2(s), blick, grob); await this.steht; await gezeichnet(k, ms, lebt); if (!lebt()) return null;

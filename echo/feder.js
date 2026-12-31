@@ -29,12 +29,16 @@ export function spiele(el, fn, t0, dauer, schritte, dann){
   for (let i = 0; i <= schritte; i++) bilder.push({ transform: fn(t0 + dauer * i / schritte) });
   return spieleBilder(el, bilder, t0, dauer, dann);
 }
+// Steht ein Teil am Ende still, bleibt nur der fertige Wert stehen. Dutzende beendete Bewegungen kosten den Echo sonst bei jedem Tippen Zeit.
 export function spieleBilder(el, bilder, t0, dauer, dann){
-  const a = el.animate(bilder, { duration: dauer, fill: 'both' });
+  const ende = bilder[bilder.length - 1].transform;
+  if (!dann && bilder.every(b => b.transform === ende)) { if (el._a) { el._a.cancel(); el._a = null; } el.style.transform = ende; return null; }
+  const satz = { transform: bilder.map(b => b.transform) }; if (bilder[0].offset != null) satz.offset = bilder.map(b => b.offset);      // als Liste je Eigenschaft liest es der Browser schneller ein
+  const a = el.animate(satz, { duration: dauer, fill: 'both' });
   a.startTime = t0;                                     // alle Teile exakt gleichzeitig
   if (el._a) el._a.cancel();
   el._a = a;
-  if (dann) a.onfinish = dann;
+  a.onfinish = () => { if (el._a === a) { el.style.transform = ende; el._a = null; a.cancel(); } if (dann) dann(); };
   return a;
 }
 
@@ -43,8 +47,10 @@ const REIN = (() => {
   const f = new Federn({ p: 0 }); f.nach({ p: 1 }, { resp: .46, damp: .78 }, 0);
   return Array.from({ length: 25 }, (_, i) => f.bei(i * 700 / 24).p);
 })();
+// Zeigt einen Inhalt der Insel und holt das Mitwachsen nach, das im Verborgenen gespart wurde
+export function zeigInhalt(el){ el.style.visibility = 'visible'; const h = el.parentNode; if (h._spaet) { h._spaet(); h._spaet = null; } }
 export function blendeEin(el, { warte = 0, dy = 18, dx = 0, s = .92 } = {}){
-  if (el.parentNode.className === 'skal') el.style.visibility = 'visible';   // Teile darin erben das
+  if (el.parentNode.className === 'skal') zeigInhalt(el);   // Teile darin erben das
   if (el._b) el._b.cancel();
   el._b = el.animate(REIN.map((p, i) => ({ opacity: Math.min(1, i / 5), transform: `translate(${dx * (1 - p)}px,${dy * (1 - p)}px) scale(${s + (1 - s) * p})` })),
     { duration: 700, delay: warte, fill: 'backwards' });
@@ -96,8 +102,8 @@ export class Insel {
     los(this.huelle, r => `translate(${z(r.x)}px,${z(r.y)}px)`);
     for (const { s, k } of this.inhalt) {
       if (k.dataset.fest != null) continue;
-      const b = k.offsetWidth || 1, h = k.offsetHeight || 1;
-      los(s, r => { const m = Math.min(1, r.w / b, r.h / h); return `translate(${z((Math.min(r.w, b) - m * b) / 2)}px,0) scale(${m.toFixed(5)})`; });
+      const mit = () => { const b = k.offsetWidth || 1, h = k.offsetHeight || 1; los(s, r => { const m = Math.min(1, r.w / b, r.h / h); return `translate(${z((Math.min(r.w, b) - m * b) / 2)}px,0) scale(${m.toFixed(5)})`; }); };
+      if (k.style.visibility === 'visible') { s._spaet = null; mit(); } else s._spaet = mit;      // Unsichtbares wächst erst mit, wenn es gebraucht wird
     }
   }
 }

@@ -25,19 +25,19 @@ async function beschrifte(b, orte, lat, lon, N, g, dunkel, blick){
 }
 // Ruft fertig(R, bild) für jede Stufe, sobald sie da ist. Vorhandene zuerst, fehlende werden gerechnet.
 // blick: Himmelsrichtung, die auf dem Bild oben liegt. Die Namen bleiben trotzdem waagerecht
-export async function karten(lat, lon, N, dunkel, blick, reihenfolge, fertig, aktuell){
-  const fehlen = [];
+export async function karten(lat, lon, N, dunkel, blick, reihenfolge, fertig, aktuell, da = false){
+  const fehlen = [];      // da: es ist schon eine Karte zu sehen, der Rest hat Zeit
   for (const R of reihenfolge) {
-    try { const b = await lade('/api/karte/' + schluessel(lat, lon, N, R, dunkel, blick)); if (!aktuell()) return; if (istLeer(b)) throw 0; fertig(R, b); } catch (e) { fehlen.push(R); }
+    try { const b = await lade('/api/karte/' + schluessel(lat, lon, N, R, dunkel, blick)); if (!aktuell()) return; if (istLeer(b)) throw 0; da = true; fertig(R, b); } catch (e) { fehlen.push(R); }
   }
   for (const R of fehlen) {
     if (!aktuell()) return; const g = 40075016.686 * Math.cos(lat * Math.PI / 180) / (2000 * R / N);
-    const k = await boden.male({ x: (lon + 180) / 360, y: .5 - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / (2 * Math.PI), g, w: N, h: N, f: N / 2560, blick, hell: !dunkel, tag: 0, lebt: aktuell, hinten: true, grob: true }); if (!k || !aktuell()) return;
+    const k = await boden.male({ x: (lon + 180) / 360, y: .5 - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / (2 * Math.PI), g, w: N, h: N, f: N / 2560, blick, hell: !dunkel, tag: 0, lebt: aktuell, hinten: true, eilig: !da, grob: true }); if (!k || !aktuell()) return;
     await beschrifte(k.bild, k.orte, lat, lon, N, g, dunkel, blick);
     const jpg = await new Promise(ok => k.bild.toBlob(ok, 'image/jpeg', .9)); k.bild.width = k.bild.height = 1; if (!jpg) throw new Error('Kein Speicher für die Karte');
     // Fehlte unterwegs etwas, gilt das Bild nur bis zum nächsten Start. Ebenso, wenn der Server nicht speichern konnte
     const key = '/api/karte/' + schluessel(lat, lon, N, R, dunkel, blick), r = k.ganz ? await fetch(key, { method: 'POST', headers: { 'X-Flugfenster': '1' }, body: jpg }).catch(() => null) : null;
-    const b = await lade(r && r.ok ? key : URL.createObjectURL(jpg)).catch(() => lade(URL.createObjectURL(jpg))); if (!aktuell()) return; fertig(R, b);
+    const b = await lade(r && r.ok ? key : URL.createObjectURL(jpg)).catch(() => lade(URL.createObjectURL(jpg))); if (!aktuell()) return; da = true; fertig(R, b);
   }
 }
 
