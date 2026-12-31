@@ -536,8 +536,8 @@ async function holeFern(){
     f.geholt = t; const vorher = stand(f).art;
     try {
       const r = await fetch('/api/flug?hex=' + encodeURIComponent(f.hex)), a = r.ok && (await r.json()).ac[0];
-      // Funkt die Maschine ein anderes Rufzeichen, ist sie schon auf dem nächsten Flug
-      if (a && (a.flight || '').trim() === f.cs) { const p = punktAus(a); if (p.zeit > f.letzte.zeit) { f.letzte = p; spurPunkt(f, p); } }
+      // Funkt die Maschine ein anderes Rufzeichen, ist sie schon auf dem nächsten Flug. Fehlt es, war nur der Empfang zu dünn: weiter derselbe
+      if (a && [f.cs, ''].includes((a.flight || '').trim())) { const p = punktAus(a); if (!p.boden && f.letzte.gs > 60) { if (a.gs == null) p.gs = f.letzte.gs; if (a.track == null) p.kurs = f.letzte.kurs; } if (p.zeit > f.letzte.zeit) { f.letzte = p; spurPunkt(f, p); } }
     } catch (e) { /* kein Netz: stand() schätzt weiter */ }
     if (f === fern && fernOffen()) holeSpur(f);
     if (ferne.includes(f) && (Date.now() - gemerkt > 600000 || stand(f).art !== vorher)) merkeFern();      // damit ein Neustart nicht bei null anfängt

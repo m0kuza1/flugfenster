@@ -263,10 +263,25 @@ def welt(alter, sparsam=False):
         return _sky["ac"] if time.time() - _sky["geholt"] < max(alter, 120) else {}
 
 
+def sky_nah(hx, la, lo):
+    """Ein Flugzeug in seiner Gegend suchen: kostet nur 1 Punkt statt 4 für die ganze Welt."""
+    if _sky["rest"] < 60 and time.time() - _sky["geholt"] < 3600 or time.time() < _sky["pause"]:
+        return None, None
+    try:
+        req = urllib.request.Request(f"{SKY_URL}?lamin={la - 2.4:.2f}&lamax={la + 2.4:.2f}&lomin={lo - 2.5:.2f}&lomax={lo + 2.5:.2f}", headers={"User-Agent": UA, "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            d = json.loads(r.read())
+            _sky["rest"] = int(r.headers.get("X-Rate-Limit-Remaining") or 400)
+        x = next((x for x in d.get("states") or [] if x[0] == hx and x[5] is not None and x[6] is not None), None)
+        return ({**aus_sky(x), "zeit": x[3] or x[4]} if x else None), None
+    except Exception:
+        return None, None
+
+
 def aus_sky(x):
     """OpenSky rechnet in Metern, der Rest der App in Fuß und Knoten wie adsb.fi."""
     fuss = lambda m: None if m is None else round(m / .3048)
-    a = {"hex": x[0], "flight": x[1].strip(), "lat": x[6], "lon": x[5], "alt_baro": "ground" if x[8] else fuss(x[7] if x[7] is not None else x[13]),
+    a = {"hex": x[0], "flight": (x[1] or "").strip(), "lat": x[6], "lon": x[5], "alt_baro": "ground" if x[8] else fuss(x[7] if x[7] is not None else x[13]),
          "alt_geom": None if x[8] else fuss(x[13]), "gs": None if x[9] is None else round(x[9] * 1.94384, 1), "track": x[10],
          "baro_rate": None if x[11] is None else round(x[11] * 196.85), "seen_pos": max(0, round(_sky["stand"] - (x[3] or x[4]) + time.time() - _sky["geholt"], 1))}
     return {k: v for k, v in a.items() if v is not None}
@@ -369,6 +384,9 @@ _spur_pause = [0.0]
 
 
 # ---------- Einen Flug weltweit verfolgen ----------
+_orte = {}                                                  # Hex zu letzter Position und Zeit
+
+
 def weltweit(art, wert):
     """art: callsign, reg oder hex. Findet adsb.fi nichts, kennt adsb.lol den Flug manchmal trotzdem."""
     if art == "callsign":                                  # alle Quellen gleichzeitig, auch OpenSky
@@ -377,19 +395,34 @@ def weltweit(art, wert):
             raise RuntimeError("Flugdaten nicht erreichbar")
         return [mit_typ(a) for a in ac.values()]
     fi = {"reg": "registration"}.get(art, art)
-    geantwortet = False
+    geantwortet, funde = False, []
     for url in (f"https://opendata.adsb.fi/api/v2/{fi}/{quote(wert)}", f"https://api.adsb.lol/v2/{art}/{quote(wert)}"):
         try:
             ac = schlank(get_json(url, timeout=7))
         except Exception:
             continue
         geantwortet = True
-        if ac:
-            return ac
-    # OpenSky hat andere Empfänger, gerade in Asien. Beim Verfolgen reicht dafür ein Blick alle zehn Minuten.
-    w = welt(600, True) if art == "hex" else {}
-    if wert in w:
-        return [mit_typ(aus_sky(w[wert]))]
+        funde += ac
+        if ac and (art != "hex" or ac[0].get("seen_pos", 0) < 75):
+            break
+    # OpenSky hat andere Empfänger, gerade in Asien. Beim Verfolgen reicht dafür ein Blick alle fünf Minuten in die Gegend,
+    # wo er zuletzt war, sonst alle zehn Minuten auf die ganze Welt.
+    w = {}
+    if art == "hex" and not any(a.get("seen_pos", 0) < 75 for a in funde):
+        la, lo, wann = _orte.get(wert, (0, 0, 0))
+        if time.time() - wann < 900:
+            x = cached(("kasten", wert), 300, lambda: sky_nah(wert, la, lo))
+            if x:
+                funde.append({**{k: v for k, v in x.items() if k != "zeit"}, "seen_pos": max(0, round(time.time() - x["zeit"], 1))})
+        else:
+            w = welt(600, True)
+            if wert in w:
+                funde.append(aus_sky(w[wert]))
+    if funde:
+        ac = list(zusammen(funde).values())
+        if art == "hex":
+            _orte[wert] = (ac[0]["lat"], ac[0]["lon"], time.time() - ac[0].get("seen_pos", 0))
+        return [mit_typ(a) for a in ac]
     if not geantwortet and not w:
         raise RuntimeError("Flugdaten nicht erreichbar")
     return []
