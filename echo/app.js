@@ -323,7 +323,7 @@ function zeigeA(z){
   if (z !== 'ruhig') { reiter = { pille: 'map', liste: 'liste', einst: 'einst', musik: 'musik', fern: 'liste', weit: 'liste', weitdaten: 'liste' }[z] || 'flug'; if (fernOffen(z) && fern && fern.blick) reiter = 'flug'; zeigeReiter(); }
   if (!fernOffen(z)) blickWeg();
   document.body.classList.toggle('musikAn', z === 'musik'); musik.zeige(z === 'musik');
-  fuelle(); fuelleListe(); fuelleFern(); if (istGross(z)) fuelleGross(); offenSeit = Date.now(); document.body.classList.toggle('mehrAuf', z === 'mehr'); document.body.classList.toggle('fernAn', z === 'fern'); document.body.classList.toggle('weitAn', istWeit(z)); document.body.classList.toggle('grossAn', flach(z)); document.body.classList.toggle('datenAn', z === 'daten' || z === 'weitdaten');
+  fuelle(); fuelleListe(); fuelleFern(); if (istGross(z)) fuelleGross(); offenSeit = Date.now(); document.body.classList.toggle('mehrAuf', z === 'mehr'); document.body.classList.toggle('fernAn', z === 'fern'); document.body.classList.toggle('weitAn', istWeit(z)); document.body.classList.toggle('grossAn', flach(z)); if (!flach(z)) gross.bahn(); document.body.classList.toggle('datenAn', z === 'daten' || z === 'weitdaten');
   if (istWeit(z) !== istWeit(alt)) stimmung();
   if (z !== 'fern') welt2.ruh(); if (!istWeit(z)) welt3.ruh(); if (istGross(alt) !== istGross(z)) frei = 0; zoomKlasse();
   if (!schau) { if (fernOffen(z)) { if (!fern || !fern.blick) merkeAuf(true); } else if (!PANEL.includes(z)) merkeAuf(false); }
@@ -381,7 +381,7 @@ const gross = new Gross($('gross'), t => form(t).d, () => { if (istGross()) fuel
 function fuelleGross(seite){
   const p = flieger.get(held); if (!p) return; const l = lage(p), r = route(p), w = reise(p, l), K = A.gross, name = typName(p) || 'Flugzeug';
   const al = gross.daten.airlines[p.cs.slice(0, 3)], airline = al && al.name || r && r.airline || (p.ownOp ? formatDesc(p.ownOp) : 'Privat'), kurz = typKurz(p) || 'Flugzeug';
-  gross.zeige({ p, l, name, von: r ? [code(r.origin), stadt(r.origin)] : [airline.slice(0, 18), ohneRoute(p)], nach: r ? [code(r.destination), stadt(r.destination)] : [kurz, ''], anteil: w ? w.anteil : null, status: r || p.boden ? status(p, l, w) : '', phase: phase(p, l, w), werte: [
+  gross.zeige({ p, l, r, name, von: r ? [code(r.origin), stadt(r.origin)] : [airline.slice(0, 18), ohneRoute(p)], nach: r ? [code(r.destination), stadt(r.destination)] : [kurz, ''], anteil: w ? w.anteil : null, status: r || p.boden ? status(p, l, w) : '', phase: phase(p, l, w), werte: [
     ['Entfernung', km(l.d)], ['Höhe', hoehe(p, l)], ['Tempo', z0.format(p.gs * 3.6) + ' km/h'], [p.vs < -.5 ? 'Sinkt' : 'Steigt', p.boden ? '' : (Math.abs(p.vs) < .5 ? '0' : z1.format(Math.abs(p.vs))) + ' m/s'],
     ['Ankunft, deine Zeit', w && w.min != null && !p.boden ? uhr(w.min) : ''], ['Noch', w ? km(w.rest) : ''], ['Strecke', w ? km(w.ganz) : ''], ['Zu sehen im', RICHT[Math.round(l.b / 45) % 8]]].filter(x => x[1]) }, seite);
   pruefeBild(); const f = $('faden'), fb = l.d * Math.exp(kam.ziel().lk);
@@ -598,10 +598,10 @@ function fuelleFern(){
 // Der verfolgte Flug als großes Flugzeug: gleiche Ansicht wie beim Flug über dir, im Hintergrund die Weltkarte mit seiner Strecke
 function fuelleWeit(s){
   const hex = 'fern-' + fern.hex + fern.cs; if (!weitP || weitP.hex !== hex) weitP = { hex };
-  const p = Object.assign(weitP, { cs: fern.cs, reg: fern.reg, typ: fern.typ, desc: fern.desc, gs: s.gs, vs: s.vs, kurs: s.kurs }), r = s.r || s.art === 'boden' && fern.route || null, K = A.gross, nr = fernNr(fern), kurz = typKurz(p) || 'Flugzeug';
+  const p = Object.assign(weitP, { cs: fern.cs, reg: fern.reg, typ: fern.typ, desc: fern.desc, gs: s.art === 'gelandet' || s.art === 'boden' ? 0 : s.gs, vs: s.vs, kurs: s.kurs }), r = s.r || s.art === 'boden' && fern.route || null, K = A.gross, nr = fernNr(fern), kurz = typKurz(p) || 'Flugzeug';
   const unten = s.art === 'gelandet' || s.art === 'boden', al = gross.daten.airlines[p.cs.slice(0, 3)], airline = al && al.name || fern.route && fern.route.airline || nr, hoehe = unten ? 'Am Boden' : z0.format(Math.round(s.h / 10) * 10) + ' m', tempo = z0.format(unten ? 0 : p.gs * 3.6) + ' km/h';
   const w = s.rest != null ? { rest: s.rest, weg: s.weg } : null, fernVonDir = abstand(S.lat, S.lon, s.ort.lat, s.ort.lon).d;
-  gross.zeige({ p, name: typName(p) || 'Flugzeug', von: r ? [code(r.origin), stadt(r.origin)] : [airline.slice(0, 18), 'Route unbekannt'], nach: r ? [code(r.destination), stadt(r.destination)] : [kurz, ''], anteil: r ? s.anteil : null, status: s.art === 'live' && s.min > 2 && !(s.h < 2500 && s.vs > 2.5) ? `Landet um ${uhr(s.min)}` : fernText(s), phase: unten ? 'boden' : s.art === 'live' ? phase(p, s, w) : 'reise', werte: [
+  gross.zeige({ p, l: s, r, name: typName(p) || 'Flugzeug', von: r ? [code(r.origin), stadt(r.origin)] : [airline.slice(0, 18), 'Route unbekannt'], nach: r ? [code(r.destination), stadt(r.destination)] : [kurz, ''], anteil: r ? s.anteil : null, status: s.art === 'live' && s.min > 2 && !(s.h < 2500 && s.vs > 2.5) ? `Landet um ${uhr(s.min)}` : fernText(s), phase: unten ? 'boden' : s.art === 'live' ? phase(p, s, w) : 'reise', werte: [
     ['Noch', s.rest != null ? km(s.rest) : ''], ['Höhe', hoehe], ['Tempo', tempo], [p.vs < -.5 ? 'Sinkt' : 'Steigt', unten ? '' : (Math.abs(p.vs) < .5 ? '0' : z1.format(Math.abs(p.vs))) + ' m/s'],
     ['Ankunft, deine Zeit', s.min != null ? uhr(s.min) : ''], ['Geflogen', s.weg != null ? km(s.weg) : ''], ['Strecke', r ? km(abstand(r.origin.lat, r.origin.lon, r.destination.lat, r.destination.lon).d) : ''], ['Weg von dir', km(fernVonDir)]].filter(x => x[1]) });
   logo(K.children[0], p); const [o, n, m] = K.children[1].children;

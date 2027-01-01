@@ -24,8 +24,10 @@ export class Gross {
     el.innerHTML = `<svg class="huegel" viewBox="0 0 1280 800" preserveAspectRatio="none"><defs><filter id="nachtlicht" color-interpolation-filters="sRGB"><feColorMatrix values=".50 0 0 0 0 0 .52 0 0 0 0 0 .62 0 .01 0 0 0 1 0"/></filter>${[3, 4].map(i => `<linearGradient id="hg${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--h${i}a)"/><stop offset="1" stop-color="var(--h${i}b)"/></linearGradient>`).join('')}</defs>
       <path d="M0 560C260 470 420 560 660 566S1040 470 1280 476V800H0Z" fill="url(#hg3)"/><path d="M0 690C300 620 520 690 760 676S1100 610 1280 640V800H0Z" fill="url(#hg4)"/></svg>
       <div class="ggrund"></div><div class="gmitte"><div class="gort"><b></b><span></span></div><div class="gweg"><i><u></u></i><svg viewBox="-12 -12 24 24"><path transform="rotate(90)" d="M0-10.5C1-10.5 1.6-9 1.6-7V-2.4L10 2.6V4.8L1.6 2.4 1.2 7.2 4.2 9.4V10.8L0 9.8-4.2 10.8V9.4L-1.2 7.2-1.6 2.4-10 4.8V2.6L-1.6-2.4V-7C-1.6-9-1-10.5 0-10.5Z"/></svg><b></b></div><div class="gort nach"><b></b><span></span></div>
-      <div class="gflug"><div class="gwolken"><img alt="" src="flieger/teile/wolke4.webp" style="--b:460;--y:300;--t:34s;--v:-6s;--d:var(--w1)"><img alt="" src="flieger/teile/wolke1.webp" style="--b:520;--y:410;--t:27s;--v:-19s;--d:var(--w1)"><img alt="" src="flieger/teile/wolke3.webp" style="--b:700;--y:330;--t:11s;--v:-4s;--d:var(--w2)"><img alt="" src="flieger/teile/wolke2.webp" style="--b:820;--y:520;--t:8.5s;--v:-8s;--d:var(--w2)"><i style="--b:260;--y:352;--t:1.9s;--v:-0.3s;--d:0.8"></i><i style="--b:180;--y:478;--t:1.5s;--v:-1.1s;--d:0.7"></i><i style="--b:320;--y:590;--t:1.25s;--v:-0.6s;--d:0.9"></i></div><div class="gbild"><div class="gneig"><div class="gschweb"><div class="gbau"><div class="gteile unten"></div><img alt="" hidden><img class="logolicht" alt="" hidden><div class="gteile fensterreihe"></div><div class="gteile oben"></div><div class="gteile prop"></div><svg class="gtext" viewBox="0 0 2172 724"></svg><div class="gteile lichter"></div></div><svg class="gersatz" viewBox="-12 -12 24 24" hidden><path transform="rotate(90)"/></svg></div></div></div><div class="gwolken"><img alt="" src="flieger/teile/wolke2.webp" style="--b:1150;--y:500;--t:4.4s;--v:-1.3s;--d:var(--w3)"><img alt="" src="flieger/teile/wolke1.webp" style="--b:1250;--y:255;--t:7s;--v:-5.6s;--d:var(--w1)"><i style="--b:380;--y:440;--t:1.05s;--v:-0.4s;--d:0.55"></i></div></div><div class="gdaten"></div></div>`;
-    const f = s => el.querySelector(s); this.e = { von: f('.gort'), nach: f('.nach'), weg: f('.gweg'), daten: f('.gdaten'), bild: f('.gbild'), img: f('.gbau>img'), logo: f('.logolicht'), bau: f('.gbau'), neig: f('.gneig'), unten: f('.unten'), oben: f('.oben'), prop: f('.prop'), reihe: f('.fensterreihe'), lichter: f('.lichter'), text: f('.gtext'), ersatz: f('.gersatz') };
+      <div class="gflug"><div class="gwolken"><img alt="" src="flieger/teile/wolke4.webp" style="--b:460;--y:300;--t:34s;--v:-6s;--d:var(--w1)"><img alt="" src="flieger/teile/wolke1.webp" style="--b:520;--y:410;--t:27s;--v:-19s;--d:var(--w1)"><img alt="" src="flieger/teile/wolke3.webp" style="--b:700;--y:330;--t:11s;--v:-4s;--d:var(--w2)"><img alt="" src="flieger/teile/wolke2.webp" style="--b:820;--y:520;--t:8.5s;--v:-8s;--d:var(--w2)"><i style="--b:260;--y:352;--t:1.9s;--v:-0.3s;--d:0.8"></i><i style="--b:180;--y:478;--t:1.5s;--v:-1.1s;--d:0.7"></i><i style="--b:320;--y:590;--t:1.25s;--v:-0.6s;--d:0.9"></i></div><div class="gbahn"><div class="belag"><div class="zug flecken"></div><div class="zug striche"></div><b></b><div class="zug lampen"></div></div><i></i><i></i><i></i></div><div class="gbild"><div class="gneig"><div class="gschweb"><div class="gbau"><div class="gteile unten"></div><img alt="" hidden><img class="logolicht" alt="" hidden><div class="gteile fensterreihe"></div><div class="gteile oben"></div><div class="gteile prop"></div><svg class="gtext" viewBox="0 0 2172 724"></svg><div class="gteile lichter"></div></div><svg class="gersatz" viewBox="-12 -12 24 24" hidden><path transform="rotate(90)"/></svg></div></div></div><div class="gwolken"><img alt="" src="flieger/teile/wolke2.webp" style="--b:1150;--y:500;--t:4.4s;--v:-1.3s;--d:var(--w3)"><img alt="" src="flieger/teile/wolke1.webp" style="--b:1250;--y:255;--t:7s;--v:-5.6s;--d:var(--w1)"><i style="--b:380;--y:440;--t:1.05s;--v:-0.4s;--d:0.55"></i></div></div><div class="gdaten"></div></div>`;
+    const f = s => el.querySelector(s); this.e = { von: f('.gort'), nach: f('.nach'), weg: f('.gweg'), daten: f('.gdaten'), bild: f('.gbild'), img: f('.gbau>img'), logo: f('.logolicht'), bau: f('.gbau'), neig: f('.gneig'), unten: f('.unten'), oben: f('.oben'), prop: f('.prop'), reihe: f('.fensterreihe'), lichter: f('.lichter'), text: f('.gtext'), ersatz: f('.gersatz'), bahn: f('.gbahn') };
+    // Bahn zieht nach hinten weg. Die Dauer gilt für 1 m/s, das Tempo des Fliegers ist die Abspielrate (17 Einheiten sind ein Meter)
+    this.zuege = [...el.querySelectorAll('.gbahn .zug')].map((z, i) => { const b = [1330, 840, 1020][i], a = z.animate([{ transform: 'none' }, { transform: `translateX(calc(${-b}*var(--u)))` }], { duration: b / 17 * 1000, iterations: Infinity }); a.pause(); return a; });
     new MutationObserver(() => this.klappen()).observe(el, { attributes: true, attributeFilter: ['class'] });
   }
   // Welches Bild passt? Sonderlackierung vor Airline vor Blanko.
@@ -51,7 +53,11 @@ export class Gross {
     // Mit Fahrwerk: so weit hoch, dass die Räder frei über der Leiste hängen, und kleiner, falls die Heckflosse sonst in den Stadtnamen ragt
     const B = k && this.daten.bilder[k], T = B && (this.daten.teile || {})[B.t || k.split('/')[1].replace('-100j', '')];
     if (T) { const tief = 393 * (Math.max(T.bug[1] + T.bug[3], T.haupt[1] + T.haupt[3] + (T.hang || 0)) / 724 - un) * s, hub = Math.max(10, tief - 14), spitze = 578 - h * s - hub + 14, st = this.e.neig.style;
-      st.setProperty('--heb', (-hub).toFixed(1)); st.setProperty('--klein', Math.min(1, 334 / (574 - spitze)).toFixed(3)); }
+      st.setProperty('--heb', (-hub).toFixed(1)); st.setProperty('--klein', Math.min(1, 334 / (574 - spitze)).toFixed(3));
+      // Wo stehen die Räder? Das Bugrad steht auf der Mittellinie, die Haupträder näher bei uns und damit etwas tiefer
+      const kl = Math.min(1, 334 / (574 - spitze)), ho = Y => 318 + ((393 * Y / 724 - 196.5) * s + 196.5 + y - 235.8) * kl + 235.8 - hub, qu = X => 50 + ((1180 * X / 2172 - 590) * s + 590 - 613.6) * kl + 613.6, a = ho(T.haupt[1] + T.haupt[3]), m = ho(T.bug[1] + T.bug[3]), bs = this.e.bahn.style, kr = this.e.bahn.querySelectorAll(':scope>i');
+      bs.setProperty('--y', Math.min(a - 7, m).toFixed(1)); bs.setProperty('--n', (a - Math.min(a - 7, m)).toFixed(1));
+      [[640, 1060 * s * kl, a - 9, 30], [qu(T.haupt[0] + T.haupt[2] / 2), T.haupt[2] * .8 * s * kl, a - 7, 11], [qu(T.bug[0] + T.bug[2] / 2), T.bug[2] * .9 * s * kl, m - 6, 9]].forEach(([x, b, yy, h], i) => { kr[i].style.cssText = `--x:${(x - b / 2).toFixed(1)};--b:${b.toFixed(1)};--t:${(yy - Math.min(a - 7, m)).toFixed(1)};--h:${h}`; }); }
     this.e.bau.style.transform = `translateY(calc(${y.toFixed(1)}*var(--u))) scale(${s.toFixed(3)})`;
   }
   // Fahrwerk, Klappen und Lichter: ein Satz je Flugzeugtyp, passt unter jede Lackierung. Das Fahrwerk steckt hinter dem Rumpf, die Klappen unter dem Flügel.
@@ -81,6 +87,14 @@ export class Gross {
     m.style.visibility = this.kIst ? 'visible' : 'hidden'; if (this.kIst) b.style.transform = `translateY(${(-(this.kIst - 1) / .24).toFixed(4)}%)`; if (f) f.style.opacity = Math.max(0, Math.min(1, (this.kIst - 1) / 4));
     if (this.kIst !== ziel) this.kw = setTimeout(() => this.klappen(), ziel > this.kIst ? 105 : 85);
   }
+  // Bahn unter dem Flieger: am Boden immer, kurz vor dem Aufsetzen und nach dem Abheben liegt sie tiefer und rückt mit der Höhe heran
+  bahn(d){
+    const c = this.e.bahn.classList, ph = this.phase, r = d && d.r, unten = ph === 'boden' || ph === 'ausrollen', platz = r && (ph === 'abflug' ? r.origin : r.destination), h = unten ? 0 : d ? Math.max(0, d.l.h - (platz && platz.hoehe || 0)) : 999;
+    const da = !!d && this.el.classList.contains('mitRad') && (unten || (ph === 'anflug' || ph === 'abflug') && h < 110), gs = d ? d.p.gs : 0;
+    c.toggle('da', da); c.toggle('rollweg', da && unten && Math.max(gs, this.tempo || 0) < 23); this.e.bahn.style.setProperty('--ab', unten ? 0 : (12 + Math.min(110, h) * .9).toFixed(1)); this.e.bahn.style.setProperty('--nah', (1 - Math.min(110, h) / 130).toFixed(2));
+    if (!da) { this.tempo = 0; clearTimeout(this.bw); this.bw = setTimeout(() => this.zuege.forEach(a => a.pause()), 900); return; }
+    clearTimeout(this.bw); this.tempo = this.tempo ? this.tempo + (gs - this.tempo) * .4 : gs; if (gs < 1 && this.tempo < 1.5) this.tempo = 0; for (const a of this.zuege) if (!this.tempo) a.pause(); else { a.updatePlaybackRate(this.tempo); if (a.playState !== 'running') a.play(); }
+  }
   // Haltung nach Flugphase. Erst einfliegen lassen, dann die Klappen, dann das Fahrwerk.
   setzePhase(ph, warte){
     if (ph === this.phase && !warte) return; const alt = this.phase, c = this.el.classList, unten = x => x === 'boden' || x === 'ausrollen'; this.phase = ph; clearTimeout(this.w1); clearTimeout(this.w2);
@@ -98,7 +112,7 @@ export class Gross {
     this.w1 = setTimeout(() => c.add('klappenRaus'), warte || 0); this.w2 = setTimeout(() => c.add('radRaus'), (warte || 0) + 1500);
   }
   setzeBild(p, name, seite){
-    const k = this.waehleBild(p), voll = p.hex + '|' + k + '|' + p.reg, e = this.e; if (this.k === voll) return; const neu = this.hex !== p.hex; this.k = voll; this.hex = p.hex;
+    const k = this.waehleBild(p), voll = p.hex + '|' + k + '|' + p.reg, e = this.e; if (this.k === voll) return; const neu = this.hex !== p.hex, flach = this.phase === 'boden' || this.phase === 'ausrollen'; if (neu) this.bahn(); this.k = voll; this.hex = p.hex;
     const nr = ++this.nr, box = e.bild, u = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1;
     const rein = () => { if (nr !== this.nr) return;
       this.el.classList.toggle('ohneBild', !k); e.img.hidden = e.logo.hidden = !k; if (k) e.logo.src = e.img.src; e.text.style.display = k ? '' : 'none'; e.ersatz.toggleAttribute('hidden', !!k); this.stelle(k); this.setzeTeile(k); e.text.innerHTML = k ? this.beschrifte(p, k, name) : ''; if (!k) e.ersatz.firstChild.setAttribute('d', this.form(p.typ));
@@ -106,12 +120,15 @@ export class Gross {
       if (!k) { box.getAnimations().forEach(a => a.cancel()); return this.setzePhase(this.soll); }
       // Kommt immer mit der Nase voran von links, bremst ab und federt kurz nach
       if (neu) { const c = this.el.classList, los = this.soll === 'abflug', d = los ? (seite ? 3000 : 4800) : seite ? 1500 : 2800; c.remove('klappenRaus', 'radRaus');
+        // Wer am Boden ist, rollt waagerecht ins Bild
+        if (this.soll === 'boden' || this.soll === 'ausrollen') { box.animate([{ transform: `translateX(${-1300 * u}px)`, opacity: 1, easing: 'cubic-bezier(.2,.6,.3,1)' }, { transform: 'none', opacity: 1 }], { duration: d, fill: 'both' }); this.setzePhase(this.soll, d); this.bahn(this.d); return; }
         box.animate([{ transform: `translate(${-1300 * u}px,${70 * u}px) rotate(-5deg) scale(.86)`, opacity: 1, easing: 'cubic-bezier(.22,.5,.3,1)' }, { transform: `translate(${16 * u}px,${-5 * u}px) rotate(-.7deg) scale(1.004)`, offset: .76, easing: 'cubic-bezier(.45,0,.4,1)' }, { transform: 'none', opacity: 1 }], { duration: d, fill: 'both' }); this.setzePhase(this.soll, los ? d : d - 150);
       } else { box.getAnimations().forEach(a => a.cancel()); if (this.soll === 'anflug') this.setzePhase(this.soll, 300); }
+      this.bahn(this.d);
     };
     const lade = () => { if (nr !== this.nr) return; if (!k) return rein(); const b = new Image(); b.onload = () => { if (nr === this.nr) { e.img.src = b.src; (e.img.decode ? e.img.decode() : Promise.resolve()).catch(() => {}).then(rein); } }; b.onerror = () => { if (nr === this.nr) { delete this.daten.bilder[k]; this.k = null; } }; b.src = 'flieger/' + k + (this.daten.bilder[k].p ? '-ohne' : '') + '.webp'; };
     if (!neu || e.img.hidden) return lade();
-    box.animate([{ transform: 'none' }, { transform: `translate(${1300 * u}px,${-60 * u}px) rotate(-4deg)` }], { duration: seite ? 320 : 620, easing: 'cubic-bezier(.55,0,.9,.5)', fill: 'both' }).onfinish = lade;
+    box.animate([{ transform: 'none' }, { transform: flach ? `translateX(${1300 * u}px)` : `translate(${1300 * u}px,${-60 * u}px) rotate(-4deg)` }], { duration: seite ? 320 : 620, easing: 'cubic-bezier(.55,0,.9,.5)', fill: 'both' }).onfinish = lade;
   }
   // d = { p, l, name, von: [groß, klein], nach: [groß, klein], anteil, status, werte: [[Name, Wert], …] }
   zeige(d, seite){
@@ -123,6 +140,6 @@ export class Gross {
     if (d.anteil != null) { w[0].firstChild.style.width = w[1].style.left = (6 + d.anteil * 88).toFixed(1) + '%'; }
     while (e.daten.children.length > d.werte.length) e.daten.lastChild.remove();
     d.werte.forEach(([n, v], i) => { let z = e.daten.children[i]; if (!z) { z = document.createElement('div'); z.dataset.s = ''; z.innerHTML = '<span></span><b></b>'; e.daten.append(z); } setze(z.firstChild, n); setze(z.lastChild, v); });
-    const wechsel = this.hex !== d.p.hex; this.soll = d.phase; this.el.classList.toggle('steht', d.phase === 'boden' && d.p.gs < 1); this.setzeBild(d.p, d.name, seite); if (!wechsel) this.setzePhase(d.phase);
+    const wechsel = this.hex !== d.p.hex; this.d = d; this.soll = d.phase; this.el.classList.toggle('steht', d.phase === 'boden' && d.p.gs < 1); this.setzeBild(d.p, d.name, seite); if (!wechsel) { this.setzePhase(d.phase); this.bahn(d); }
   }
 }
