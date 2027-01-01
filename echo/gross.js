@@ -35,9 +35,17 @@ export function schubTeile(S, src, vx, vy){
   }).join('');
 }
 
+// Felge aus dem Fahrwerksbild ausgeschnitten, einmal scharf und einmal über einen Viertelkreis verwischt, mit etwas Licht, damit man die Drehung sieht
+const felgen = new Map();
+function felge(im, x, y, d){
+  const k = im.src + x, alt = felgen.get(k); if (alt) return alt; const N = 64, b = im.naturalWidth, r = d / 200 * b, mal = bild => { const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'); g.translate(N / 2, N / 2); bild(g); return `url(${c.toDataURL()})`; };
+  const teil = g => g.drawImage(im, x / 100 * b - r, y / 100 * im.naturalHeight - r, 2 * r, 2 * r, -N / 2, -N / 2, N, N);
+  const neu = [mal(teil), mal(g => { for (let i = 0; i < 24; i++) { g.save(); g.rotate((i - 12) * Math.PI / 26); g.globalAlpha = 1 / (i + 1); teil(g); g.restore(); } const v = g.createConicGradient(0, 0, 0); [[0, 255, 0], [.14, 255, .5], [.28, 255, 0], [.42, 0, .36], [.5, 0, 0], [.64, 255, .45], [.78, 255, 0], [.92, 0, .36], [1, 0, 0]].forEach(([o, f, a]) => v.addColorStop(o, `rgba(${f},${f},${f},${a})`)); g.globalCompositeOperation = 'source-atop'; g.fillStyle = v; g.beginPath(); g.arc(0, 0, N * .47, 0, 7); g.fill(); })];
+  felgen.set(k, neu); return neu;
+}
 export class Gross {
   constructor(el, form, hin){
-    this.el = el; this.form = form; this.daten = { airlines: {}, bilder: {}, sonder: {}, namen: {}, teile: {} }; this.nr = 0;
+    this.el = el; this.form = form; this.felgen = []; this.drall = [0, 0]; this.daten = { airlines: {}, bilder: {}, sonder: {}, namen: {}, teile: {} }; this.nr = 0;
     fetch('flieger/bilder.json').then(r => r.json()).then(j => { this.daten = j; this.bereit = true; this.k = null; hin(); }).catch(() => {});
     el.innerHTML = `<svg class="huegel" viewBox="0 0 1280 800" preserveAspectRatio="none"><defs><filter id="nachtlicht" color-interpolation-filters="sRGB"><feColorMatrix values=".50 0 0 0 0 0 .52 0 0 0 0 0 .62 0 .01 0 0 0 1 0"/></filter>${[3, 4].map(i => `<linearGradient id="hg${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--h${i}a)"/><stop offset="1" stop-color="var(--h${i}b)"/></linearGradient>`).join('')}</defs>
       <path d="M0 560C260 470 420 560 660 566S1040 470 1280 476V800H0Z" fill="url(#hg3)"/><path d="M0 690C300 620 520 690 760 676S1100 610 1280 640V800H0Z" fill="url(#hg4)"/></svg>
@@ -90,15 +98,27 @@ export class Gross {
     const P = B && B.p && (this.daten.prop || {})[t]; e.prop.innerHTML = '';
     if (P) { const [cx, cy, a, b, x, y, w, h] = P, [dx, dy] = B.p, q = v => (v / 12.8).toFixed(3) + '%', s = v => (v / 4.27).toFixed(3) + '%', kasten = `left:${q(x + dx)};top:${s(y + dy)};width:${q(w)};height:${s(h)}`;
       e.prop.innerHTML = `<img class="pblatt" alt="" src="flieger/${k}-blatt.webp" style="${kasten}"><div class="dreher" style="left:${q(cx + dx - b)};top:${s(cy + dy - b)};width:${q(2 * b)};height:${s(2 * b)};transform:scaleX(${(a / b).toFixed(3)})"><i style="--p:url(flieger/teile/${t}-propeller.webp);--pn:url(flieger/teile/${t}-propeller-nacht.webp)"></i></div><img class="pnabe" alt="" src="flieger/${k}-nabe.webp" style="${kasten}">`; }
-    if (!T) return;
+    this.felgen = []; if (!T) return;
     // B.v: so viele Pixel liegt der Flügel dieser Lackierung neben dem Blanko
     const [vx, vy] = B.v || [0, 0], pz = (v, g) => (v / g * 100).toFixed(3) + '%', ort = ([x, y, w, h]) => `left:${pz(x + vx, 2172)};top:${pz(y + vy, 724)};width:${pz(w, 2172)};height:${pz(h, 724)}`, bild = n => `<img alt="" src="flieger/teile/${t}-${n}.webp">`;
     // T.hang = so viele Pixel hängt das schräge Rad tiefer als am Boden. T.wagen = Radwagen mit mehreren Achsen: [x, y, Breite, Höhe, Gelenk x, y in Prozent, Winkel in der Luft]. Plus heißt vordere Räder tiefer. Am Boden liegen sie flach.
     // T.klapp[n] = [Gelenk x, Gelenk y, Hub, Drehung in Grad oder 0 fürs Einklappen zur Mitte], Maße in Pixeln des Teils
-    const rad = n => { const [gx, gy, hub, dreh] = T.klapp[n], q = T[n]; return `<div class="rad rad-${n}${T.vorn && n === 'haupt' ? ' rad-vorn' : ''}" style="${ort(q)};--gx:${pz(gx, q[2])};--gy:${pz(gy, q[3])};--hub:${pz(-hub, q[3])};${dreh ? `--zu:rotate(${dreh}deg);--auf:rotate(0deg)` : '--zu:scaleY(.2);--auf:scaleY(1)'}"><div class="feder"><div class="bein">${n === 'haupt' && T.wagen ? bild('bein') + T.wagen.map(([x, y, w, h, mx, my, g], i) => `<div class="wagen" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%;--o:${mx}% ${my}%;--w:${g}deg">${bild('wagen' + (i + 1))}</div>`).join('') : bild(n)}</div></div></div>`; }, punkt = (n, p) => p ? `<i class="licht ${n}" style="left:${pz(p[0] + vx, 2172)};top:${pz(p[1] + vy, 724)}"></i>` : '';
+    const rund = n => ((T.felgen || {})[n] || []).map(([x, y, d]) => `<i class="felge" data-o="${x},${y},${d}" style="left:${x - d / 2}%;top:${y}%;width:${d}%"><b><u></u></b></i>`).join('');
+    const rad = n => { const [gx, gy, hub, dreh] = T.klapp[n], q = T[n]; return `<div class="rad rad-${n}${T.vorn && n === 'haupt' ? ' rad-vorn' : ''}" style="${ort(q)};--gx:${pz(gx, q[2])};--gy:${pz(gy, q[3])};--hub:${pz(-hub, q[3])};${dreh ? `--zu:rotate(${dreh}deg);--auf:rotate(0deg)` : '--zu:scaleY(.2);--auf:scaleY(1)'}"><div class="feder"><div class="bein">${n === 'haupt' && T.wagen ? bild('bein') + T.wagen.map(([x, y, w, h, mx, my, g], i) => `<div class="wagen" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%;--o:${mx}% ${my}%;--w:${g}deg">${bild('wagen' + (i + 1))}${rund('wagen' + (i + 1))}</div>`).join('') : bild(n) + rund(n)}</div></div></div>`; }, punkt = (n, p) => p ? `<i class="licht ${n}" style="left:${pz(p[0] + vx, 2172)};top:${pz(p[1] + vy, 724)}"></i>` : '';
     e.unten.innerHTML = rad('bug') + (T.vorn ? '' : rad('haupt'));
     // Klappen: ein Bogen mit 24 Stellungen untereinander, dahinter ein Stück Rumpf (B.f), das die eingefahrenen Streben verdeckt
     e.oben.innerHTML = (T.vorn ? rad('haupt') : '') + (T.klappen ? `<div class="klappe" style="${ort(T.klappen)}">${B.f ? `<img class="rumpf" alt="" src="flieger/${k}-rumpf.webp">` : ''}<img class="bogen" alt="" src="flieger/teile/${t}-klappen.webp"></div>` : '') + (T.schub ? schubTeile(T.schub, `flieger/${k}.webp`, vx, vy) : ''); this.kIst = 0; this.klappen(); e.lichter.innerHTML += punkt('blitz', T.spitze) + punkt('gruen', T.spitze) + punkt('rot', T.bauch) + punkt('schein', T.schein);
+    for (const i of this.el.querySelectorAll('.felge')) { const im = i.parentNode.querySelector('img'), b = i.firstChild, [x, y, d] = i.dataset.o.split(',').map(Number), a = b.animate([{ transform: 'none' }, { transform: 'rotate(360deg)' }], { duration: 1000, iterations: Infinity }); a.pause(); this.felgen.push({ a, u: b.firstChild, n: i.closest('.rad-bug') ? 1 : 0 });
+      const los = () => { const [s, v] = felge(im, x, y, d); b.style.backgroundImage = s; b.firstChild.style.backgroundImage = v; }; im.complete && im.naturalWidth ? los() : im.addEventListener('load', los, { once: true }); }
+    this.drall = [0, 0];
+  }
+  // Räder: am Boden drehen sie so schnell, wie er rollt. Beim Aufsetzen reißt die Bahn erst die Haupträder an, das Bugrad, sobald die Nase unten ist. In der Luft laufen sie aus
+  raeder(){
+    const t = Date.now(), ph = this.phase, v = this.tempo || 0, unten = ph === 'boden' || ph === 'ausrollen', seit = t - (this.auf || 0); this.ziel = [unten && seit > 380 || t < (this.hebt || 0) ? v / 3.8 : 0, unten && seit > 2760 ? v / 2.5 : 0];
+    if (!this.dw) { const takt = () => { let ruhe = true; this.drall = this.drall.map((d, i) => { const z = this.ziel[i], n = d + (z - d) * (z > d ? .55 : z ? .3 : .12), fertig = Math.abs(z - n) < .03; if (!fertig) ruhe = false; return fertig ? z : n; });
+      // Mehr als gut zwei Umdrehungen je Sekunde kann der Bildschirm nicht zeigen, darüber übernimmt die Unschärfe
+      for (const f of this.felgen) { const d = this.drall[f.n]; if (d) { f.a.updatePlaybackRate(Math.min(2.3, d)); if (f.a.playState !== 'running') f.a.play(); } else f.a.pause(); f.u.style.opacity = Math.max(0, Math.min(1, (d - .9) / 1.8)).toFixed(2); }
+      this.dw = ruhe ? 0 : setTimeout(takt, 90); }; takt(); }
   }
   // Fährt die Klappen Bild für Bild zur Stellung, die die Klassen vorgeben: 0 eingefahren, 12 Start, 24 Landung
   klappen(){
@@ -118,14 +138,15 @@ export class Gross {
     // Startlauf: Klappen in Startstellung
     if (ph === 'boden' && gs > 23 && !this.el.classList.contains('klappenRaus')) { this.el.classList.add('klappenRaus'); this.klappen(); }
     c.toggle('da', da); c.toggle('rollweg', da && unten && Math.max(gs, this.tempo || 0) < 23); this.e.bahn.style.setProperty('--ab', unten ? 0 : (12 + Math.min(110, h) * .9).toFixed(1)); this.e.bahn.style.setProperty('--nah', (1 - Math.min(110, h) / 130).toFixed(2));
-    if (!da) { this.tempo = 0; clearTimeout(this.bw); this.bw = setTimeout(() => this.zuege.forEach(a => a.pause()), 900); return; }
+    if (!da) { this.tempo = 0; clearTimeout(this.bw); this.bw = setTimeout(() => this.zuege.forEach(a => a.pause()), 900); this.raeder(); return; }
     clearTimeout(this.bw); this.tempo = this.tempo ? this.tempo + (gs - this.tempo) * .4 : gs; if (gs < 1 && this.tempo < 1.5) this.tempo = 0; for (const a of this.zuege) if (!this.tempo) a.pause(); else { a.updatePlaybackRate(this.tempo); if (a.playState !== 'running') a.play(); }
+    this.raeder();
   }
   // Haltung nach Flugphase. Erst einfliegen lassen, dann die Klappen, dann das Fahrwerk.
   setzePhase(ph, warte){
     if (ph === this.phase && !warte) return; const alt = this.phase, c = this.el.classList, unten = x => x === 'boden' || x === 'ausrollen'; this.phase = ph; clearTimeout(this.w1); clearTimeout(this.w2);
     // Setzt er vor unseren Augen auf, federt er ein: erst die Haupträder, dann kommt die Nase herunter
-    if (warte || !unten(ph)) c.remove('setztauf'); else if (alt === 'anflug') c.add('setztauf');
+    if (warte || !unten(ph)) { c.remove('setztauf'); this.auf = 0; } else if (alt === 'anflug') { c.add('setztauf'); this.auf = Date.now(); for (const ms of [400, 2780]) setTimeout(() => this.raeder(), ms); }
     // Hebt er vor unseren Augen ab: erst zieht er die Nase hoch und steht noch auf den Haupträdern, dann löst er sich von der Bahn
     if (warte || unten(ph)) { c.remove('hebt'); this.hebt = 0; } else if (ph === 'abflug' && unten(alt) && c.contains('mitRad')) { c.add('hebt'); this.hebt = Date.now() + 1750; setTimeout(() => this.hebt && this.bahn(this.d), 1800); }
     for (const n of ['steigt', 'sinkt', 'anflug', 'abflug', 'boden']) c.toggle(n, ph === n || n === 'boden' && ph === 'ausrollen');
