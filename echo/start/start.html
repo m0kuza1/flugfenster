@@ -1,0 +1,5 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Flugfenster</title><style>html,body{margin:0;height:100%;background:#000}</style></head><body>
+<!-- Wartseite auf dem Gerät: zeigt das Fenster, bis der Server antwortet, und gibt dann an die App weiter -->
+<script src="start.js"></script>
+<script>Startbild.bau(true); const ziel = 'http://127.0.0.1:8765/echo/?start', frag = () => fetch(ziel, { mode: 'no-cors', cache: 'no-store' }).then(() => location.replace(ziel), () => setTimeout(frag, 700)); setTimeout(frag, 1200);</script>
+</body></html>
