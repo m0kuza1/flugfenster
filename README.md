@@ -1,6 +1,6 @@
 # Flugfenster
 
-Zeigt die Flüge, die man gerade aus dem Fenster sieht: Flugnummer, Airline, woher und wohin, Höhe, Entfernung und wo am Himmel („30° links, 5° hoch“). Gedacht für einen gejailbreakten Echo Show 5 oder 8 (1. Generation) mit LineageOS, läuft aber in jedem Browser.
+Zeigt die Flüge, die man gerade aus dem Fenster sieht: Flugnummer, Airline, woher und wohin, Höhe, Entfernung und wo am Himmel („30° links, 5° hoch“). Gedacht für einen Echo Show mit LineageOS, läuft aber in jedem Browser.
 
 ## Starten am Mac
 
@@ -45,20 +45,33 @@ München-Stil wie auf dem Astrotoo, für Touch. Mit `?demo` laufen feste Testfl�
 - Hausschrift liegt nur lokal (`astrotoo/fonts`, lizenziert, nicht in Git). Ohne sie erscheint Barlow.
 - Standort, Umkreis, Karten, Logos und Fehler liegen in `daten/` (nicht in Git).
 
-## Auf den Echo Show (noch nicht auf echtem Gerät getestet)
+## Auf den Echo Show
 
-1. Jailbreak und LineageOS nach Derek Seaman: Echo Show 5 Gen 1/2 oder 8 Gen 1, Fire OS 6.5.7.1 bis 6.5.7.4.
-2. Termux, Termux:Boot (beide aus F-Droid) und Fully Kiosk installieren.
-3. In Termux `bash einrichten.sh git@github.com:m0kuza1/flugfenster.git <name> <zweig>` (liegt in `geraet/`).
-4. Fully Kiosk: Startseite `http://127.0.0.1:8765/echo/`.
+Im Einsatz auf einem Echo Show 8 der 2. Generation (`athena`) mit LineageOS 18.1. Andere Modelle sind nicht getestet, ebenso wenig diese Schritte auf einem frischen Gerät.
+
+**Achtung:** Entsperren und LineageOS löschen alles auf dem Echo und können ihn unbrauchbar machen. Ob es geht, hängt vom Modell und der Fire-OS-Version ab. Anleitung und Images: [lineageos-echo-kiosk-satellite](https://github.com/jxlarrea/lineageos-echo-kiosk-satellite).
+
+1. Echo entsperren und LineageOS aufspielen (siehe oben).
+2. Termux, Termux:Boot (beide aus F-Droid) und Fully Kiosk installieren, alle drei einmal öffnen.
+3. In Termux, ohne Konto und ohne Schlüssel:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/m0kuza1/flugfenster/main/geraet/einrichten.sh && bash einrichten.sh
+```
+
+4. Echo neu starten. Der erste Start lädt rund 60 MB.
+5. Fully Kiosk: Startseite `http://127.0.0.1:8765/echo/`.
+6. Auf dem Echo unter Einstellungen den eigenen Ort eintippen.
+
+Für den Musikmodus (Musik vom Handy über Bluetooth) braucht Termux ein zusätzliches Recht, einmal vom Computer aus: `adb shell pm grant com.termux android.permission.DUMP`. Damit Titel und Tasten ankommen, war auf dem Show 8 außerdem `adb shell setprop persist.bluetooth.enablenewavrcp false` mit Root und ein Neustart nötig.
 
 ## Updates aus der Ferne
 
-`geraet/waechter.py` fragt stündlich den Zweig ab, probiert die neue Version auf einem Nebenport, schaltet um und geht zurück, wenn die Oberfläche kein Lebenszeichen schickt. Zweig `main` ist für Nelsons Gerät, `stable` für verschenkte: erst nach `main`, dort ansehen, dann `git push origin main:stable`. Das Repo ist privat, jedes Gerät bekommt einen eigenen Lese-Schlüssel (Deploy Key). Der Wächter selbst wird nicht automatisch erneuert. Einstellungen aus der Ferne: `geraete/<name>.json` mit höherer `rev`.
+`geraet/waechter.py` fragt regelmäßig den Zweig `main` ab (normal stündlich), probiert die neue Version auf einem Nebenport, schaltet um und geht zurück, wenn die Oberfläche kein Lebenszeichen schickt. Wer keine Updates möchte, trägt in `~/flugfenster/geraet.json` einen anderen Zweig ein, zum Beispiel aus einer eigenen Kopie. Der Zweig `stable` ist zurzeit deutlich älter. Der Wächter selbst wird nicht automatisch erneuert.
 
 ## Grenzen
 
-- Kein Kamerabild (Kamera läuft unter LineageOS nicht), deshalb Himmel-Ansicht statt AR.
+- Kein Kamerabild, sondern eine gezeichnete Himmel-Ansicht.
 - Echo hat keinen Kompass: Richtung wird einmal eingestellt.
 - Flugzeuge ohne ADS-B-Empfänger in der Nähe fehlen. Route kann bei Sonderflügen falsch sein.
 
