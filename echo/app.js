@@ -429,10 +429,12 @@ function waehle(hex, vonHand, seite = 0){
   });
   folge(true);
 }
-const MINDEST = 30000, NACHLAUF = 10000; let buehne = { hex: null, seit: 0, bis: 0 }, rausBis = 0;
-// Spielt sich gerade etwas an der Bahn ab? Startlauf und erste Steigung, letzter Anflug und Ausrollen. Ohne Route zählt die Höhe über deinem Ort
+const MINDEST = 30000, NACHLAUF = 5000; let buehne = { hex: null, seit: 0, bis: 0, luft: false }, rausBis = 0;
+// Spielt sich gerade etwas an der Bahn ab? Startlauf und erste Steigung, letzter Anflug und Abbremsen. Ohne Route zählt die Höhe über deinem Ort
 function moment({ p, l }){
-  const w = reise(p, l), r = route(p); if (p.boden || p.auf) return p.gs > 45 * KN;
+  const w = reise(p, l), r = route(p);
+  // Gelandet ist fertig, sobald die Schubumkehr zugeht. Beim Startlauf zählt jedes Tempo über Schritt
+  if (p.boden || p.auf) return p.gs > ((w ? w.weg > w.rest : p.auf || p.hex === buehne.hex && buehne.luft) ? 33 : 45 * KN);
   const tief = a => l.h - (a && a.hoehe != null ? a.hoehe : S.alt) < 330;
   return w ? w.rest < 6500 && tief(r.destination) || w.weg < 6500 && p.vs > 1.5 && tief(r.origin) : Math.abs(p.vs) > 1.5 && tief();
 }
@@ -441,9 +443,10 @@ function entscheide(){
   const leer = `Kein Flieger in ${km(S.rad * 1000)}`; if (A.ruhig.textContent !== leer) { A.ruhig.textContent = leer; if (zustand === 'ruhig') inselA.nach(formA('ruhig'), AUF); }
   const liste = sichtbar(), jetzig = aufKarte().find(x => x.p.hex === held), t = Date.now();
   if (flieger.has(held) && t - gewaehlt < 60000) return liste;       // von Hand gewählt, auch außerhalb des Umkreises
-  if (buehne.hex !== held) buehne = { hex: held, seit: t, bis: 0 };
+  if (buehne.hex !== held) buehne = { hex: held, seit: t, bis: 0, luft: false };
   // Start und Landung laufen immer zu Ende, danach bleibt er noch kurz. Alle anderen stehen mindestens eine halbe Minute
   const weit = x => x.l.d > S.rad * 1000;
+  if (jetzig && !jetzig.p.boden) buehne.luft = true;
   if (jetzig) { if (moment(jetzig)) { buehne.bis = t + NACHLAUF; return liste; } if (t < buehne.bis || t - buehne.seit < MINDEST && !weit(jetzig) && !parkt(jetzig.p)) return liste; }
   const dran = liste.filter(x => !parkt(x.p)), laut = dran.filter(x => x.l.laut).sort((a, b) => b.l.db - a.l.db)[0], gleich = dran.filter(moment)[0], best = gleich || laut || dran[0];
   if (!best) { if (held) waehle(null); else if (t > rausBis && ['karte', 'mehr', 'pille', 'gross', 'daten'].includes(zustand)) zeigeA('ruhig'); return liste; }
