@@ -883,7 +883,7 @@ $('schauLos').onclick = schauStart; $('schauZu').onclick = schauEnde; $('schauWe
 // ---------- Daten ----------
 const DEMOROUTEN = {}; let demo = null, holt = false, holZeit = 0;
 async function hole(){
-  clearTimeout(holZeit); holZeit = setTimeout(hole, HOLEN); if (holt) return; holt = true; const wo0 = S.lat + '|' + S.lon, schau0 = schau;
+  clearTimeout(holZeit); holZeit = setTimeout(hole, schau ? 1000 : HOLEN); if (holt) return; holt = true; const wo0 = S.lat + '|' + S.lon, schau0 = schau;
   try {
     const r = demo || schau ? null : await fetch(`/api/ac?lat=${S.lat}&lon=${S.lon}&dist=${Math.ceil(Math.max(S.rad * 1.4, Math.min(S.rad * 2.8, 60)) / 1.852)}`);
     if (demo || schau0 || r.ok) { const j = schau0 ? { ac: schau0.daten() } : demo ? { ac: demo() } : await r.json(); if (schau0 === schau && wo0 === S.lat + '|' + S.lon) { nimm(j.ac); takt(); zeigeWelt(); folge(); } }
