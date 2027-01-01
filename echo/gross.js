@@ -76,6 +76,8 @@ export class Gross {
       const kl = Math.min(1, 334 / (574 - spitze)), ho = Y => 318 + ((393 * Y / 724 - 196.5) * s + 196.5 + y - 235.8) * kl + 235.8 - hub, qu = X => 50 + ((1180 * X / 2172 - 590) * s + 590 - 613.6) * kl + 613.6, a = ho(T.haupt[1] + T.haupt[3]), m = ho(T.bug[1] + T.bug[3]), bs = this.e.bahn.style, kr = this.e.bahn.querySelectorAll(':scope>i');
       bs.setProperty('--y', Math.min(a - 7, m).toFixed(1)); bs.setProperty('--n', (a - Math.min(a - 7, m)).toFixed(1));
       [[640, 1060 * s * kl, a - 9, 30], [qu(T.haupt[0] + T.haupt[2] / 2), T.haupt[2] * .8 * s * kl, a - 7, 11], [qu(T.bug[0] + T.bug[2] / 2), T.bug[2] * .9 * s * kl, m - 6, 9]].forEach(([x, b, yy, h], i) => { kr[i].style.cssText = `--x:${(x - b / 2).toFixed(1)};--b:${b.toFixed(1)};--t:${(yy - Math.min(a - 7, m)).toFixed(1)};--h:${h}`; });
+      // Drehpunkt beim Abheben: die Nabe der Haupträder, bei mehreren Achsen die hinteren
+      const rund = Math.min(20, T.haupt[2] * .42 * s * kl); this.el.style.setProperty('--hx', (qu(T.haupt[0] + T.haupt[2] * (T.wagen ? .3 : .5)) - 50).toFixed(1)); this.el.style.setProperty('--hy', (a - 318 - rund).toFixed(1));
       this.e.rauch.style.cssText = `--x:${qu(T.haupt[0] + T.haupt[2] * .2).toFixed(1)};--y:${a.toFixed(1)};--b:${(T.haupt[2] * .45 * s * kl).toFixed(1)}`; }
     this.e.bau.style.transform = `translateY(calc(${y.toFixed(1)}*var(--u))) scale(${s.toFixed(3)})`;
   }
@@ -101,17 +103,20 @@ export class Gross {
   // Fährt die Klappen Bild für Bild zur Stellung, die die Klassen vorgeben: 0 eingefahren, 12 Start, 24 Landung
   klappen(){
     clearTimeout(this.kw); const c = this.el.classList, m = this.e.oben.querySelector('.klappe'); if (!m) return;
-    const ziel = !c.contains('klappenRaus') ? 0 : c.contains('abflug') ? 12 : 24, b = m.lastChild, f = m.children.length > 1 && m.firstChild;
+    const ziel = !c.contains('klappenRaus') ? 0 : this.phase === 'anflug' || this.phase === 'ausrollen' ? 24 : 12, b = m.lastChild, f = m.children.length > 1 && m.firstChild;
     if (c.contains('sofort')) this.kIst = ziel; else if (this.kIst !== ziel) this.kIst += Math.sign(ziel - this.kIst);
     m.style.visibility = this.kIst ? 'visible' : 'hidden'; if (this.kIst) b.style.transform = `translateY(${(-(this.kIst - 1) / .24).toFixed(4)}%)`; if (f) f.style.opacity = Math.max(0, Math.min(1, (this.kIst - 1) / 4));
     if (this.kIst !== ziel) this.kw = setTimeout(() => this.klappen(), ziel > this.kIst ? 105 : 85);
   }
   // Bahn unter dem Flieger: am Boden immer, kurz vor dem Aufsetzen und nach dem Abheben liegt sie tiefer und rückt mit der Höhe heran
   bahn(d){
-    const c = this.e.bahn.classList, ph = this.phase, r = d && d.r, unten = ph === 'boden' || ph === 'ausrollen', platz = r && (ph === 'abflug' ? r.origin : r.destination), h = unten ? 0 : d ? Math.max(0, d.l.h - (platz && platz.hoehe || 0)) : 999;
+    const c = this.e.bahn.classList, ph = this.phase, r = d && d.r, zieht = Date.now() < (this.hebt || 0), unten = ph === 'boden' || ph === 'ausrollen' || zieht, platz = r && (ph === 'abflug' ? r.origin : r.destination), h = unten ? 0 : d ? Math.max(0, d.l.h - (platz && platz.hoehe || 0)) : 999;
     const da = !!d && this.el.classList.contains('mitRad') && (unten || (ph === 'anflug' || ph === 'abflug') && h < 110), gs = d ? d.p.gs : 0;
-    // Schubumkehr: nach dem Aufsetzen auf, unter gut 60 Knoten wieder zu
-    this.el.classList.toggle('schub', ph === 'ausrollen' && gs > 33);
+    // Schubumkehr: nach dem Aufsetzen auf, unter 80 Knoten wieder zu. Spätestens nach 13 s, auch wenn kein Funk mehr kommt
+    if (!d || ph !== 'ausrollen') this.roll = 0; else this.roll = this.roll || Date.now();
+    this.el.classList.toggle('schub', !!this.roll && gs > 41 && Date.now() - this.roll < 13000);
+    // Startlauf: Klappen in Startstellung
+    if (ph === 'boden' && gs > 23 && !this.el.classList.contains('klappenRaus')) { this.el.classList.add('klappenRaus'); this.klappen(); }
     c.toggle('da', da); c.toggle('rollweg', da && unten && Math.max(gs, this.tempo || 0) < 23); this.e.bahn.style.setProperty('--ab', unten ? 0 : (12 + Math.min(110, h) * .9).toFixed(1)); this.e.bahn.style.setProperty('--nah', (1 - Math.min(110, h) / 130).toFixed(2));
     if (!da) { this.tempo = 0; clearTimeout(this.bw); this.bw = setTimeout(() => this.zuege.forEach(a => a.pause()), 900); return; }
     clearTimeout(this.bw); this.tempo = this.tempo ? this.tempo + (gs - this.tempo) * .4 : gs; if (gs < 1 && this.tempo < 1.5) this.tempo = 0; for (const a of this.zuege) if (!this.tempo) a.pause(); else { a.updatePlaybackRate(this.tempo); if (a.playState !== 'running') a.play(); }
@@ -121,12 +126,14 @@ export class Gross {
     if (ph === this.phase && !warte) return; const alt = this.phase, c = this.el.classList, unten = x => x === 'boden' || x === 'ausrollen'; this.phase = ph; clearTimeout(this.w1); clearTimeout(this.w2);
     // Setzt er vor unseren Augen auf, federt er ein: erst die Haupträder, dann kommt die Nase herunter
     if (warte || !unten(ph)) c.remove('setztauf'); else if (alt === 'anflug') c.add('setztauf');
+    // Hebt er vor unseren Augen ab: erst zieht er die Nase hoch und steht noch auf den Haupträdern, dann löst er sich von der Bahn
+    if (warte || unten(ph)) { c.remove('hebt'); this.hebt = 0; } else if (ph === 'abflug' && unten(alt) && c.contains('mitRad')) { c.add('hebt'); this.hebt = Date.now() + 1750; setTimeout(() => this.hebt && this.bahn(this.d), 1800); }
     for (const n of ['steigt', 'sinkt', 'anflug', 'abflug', 'boden']) c.toggle(n, ph === n || n === 'boden' && ph === 'ausrollen');
     if (ph === 'ausrollen') { c.add('klappenRaus', 'radRaus'); return; }
     // Start: Fahrwerk und Klappen fahren schon beim Hereinfliegen ein. Steht er im Bild, ist alles drin
     if (ph === 'abflug') { if (warte) { c.add('sofort', 'klappenRaus', 'radRaus'); this.klappen(); this.el.offsetWidth; c.remove('sofort'); }
       // Hebt er vor unseren Augen ab, federn die Beine erst aus und die Räder kippen in ihre Schräglage, dann fährt alles ein
-      if (!warte && unten(alt)) { this.w1 = setTimeout(() => c.remove('radRaus'), 2300); this.w2 = setTimeout(() => c.remove('klappenRaus'), 5000); return; }
+      if (!warte && unten(alt)) { c.add('klappenRaus'); this.w1 = setTimeout(() => c.remove('radRaus'), 4300); this.w2 = setTimeout(() => c.remove('klappenRaus'), 7500); return; }
       const kurz = warte < 4000; this.w1 = setTimeout(() => c.remove('radRaus'), (warte || 0) * (kurz ? .1 : .17)); this.w2 = setTimeout(() => c.remove('klappenRaus'), (warte || 0) * (kurz ? .22 : .36)); return; }
     if (ph === 'boden') { c.remove('klappenRaus'); c.add('radRaus'); return; }
     const an = ph === 'anflug'; if (!an) { c.remove('klappenRaus', 'radRaus'); return; }

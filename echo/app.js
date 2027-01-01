@@ -45,7 +45,7 @@ function nimm(liste){
     const e = ebene(a.lat, a.lon), gs = (boden && (a.gs || 0) < 3 ? 0 : a.gs || 0) * KN, kurs = (boden ? a.true_heading ?? a.track : a.track) ?? (alter ? alter.kurs : 0), k = rad((a.track ?? kurs) - S.blick), neu = !flieger.has(a.hex);
     const p = flieger.get(a.hex) || { hex: a.hex }, vorher = neu ? null : wo(p, t);
     Object.assign(p, { x: e.x, y: e.y, vx: gs * Math.sin(k), vy: -gs * Math.cos(k), t0: t - (a.seen_pos || 0) * 1000, tk: t, ex: 0, ey: 0, gesehen: t,
-      gs, boden, rollt, kurs, h0: alt * FT, vs: boden ? 0 : (a.geom_rate || a.baro_rate || 0) * FT / 60, cs: (a.flight || '').trim(), reg: a.r || '', typ: a.t || '', desc: a.desc || '', ownOp: a.ownOp || '', year: a.year || '', kat: a.category || '' });
+      gs, gs0: gs, boden, rollt, kurs, h0: alt * FT, vs: boden ? 0 : (a.geom_rate || a.baro_rate || 0) * FT / 60, cs: (a.flight || '').trim(), reg: a.r || '', typ: a.t || '', desc: a.desc || '', ownOp: a.ownOp || '', year: a.year || '', kat: a.category || '' });
     if (vorher) { const n = wo(p, t); p.ex = vorher.x - n.x; p.ey = vorher.y - n.y; }       // Korrektur gleitet, statt zu springen
     flieger.set(a.hex, p);
     if (p.cs.length > 2 && !routen.has(p.cs)) { routen.set(p.cs, undefined); schlange.push(p.cs); }
@@ -105,6 +105,8 @@ function reise(p, l){
   const rest = abstand(la, lo, r.destination.lat, r.destination.lon).d, weg = abstand(r.origin.lat, r.origin.lon, la, lo).d;
   const min = rest > 300000 ? rest / 235 / 60 + 15 : p.gs > 30 ? rest / p.gs / 60 * 1.08 : null;
   p.auf = !p.boden && (p.auf ? p.vs < 2.5 : aufBahn({ gs: p.gs, vs: p.vs, h: l.h }, rest, weg, r.destination));       // aufgesetzt, meldet aber noch Flug
+  // Bricht der Funk beim Ausrollen ab, bremst er in Gedanken weiter, sonst bliebe das Tempo stehen
+  if ((p.boden || p.auf) && weg > rest) p.gs = Math.max(Math.min(p.gs0, 8), p.gs0 - 1.7 * Math.max(0, (jetzt() - p.t0) / 1000 - 3));
   return { rest, weg, min, ganz: abstand(r.origin.lat, r.origin.lon, r.destination.lat, r.destination.lon).d, anteil: Math.max(0, Math.min(1, weg / Math.max(1, weg + rest))) };
 }
 const dauer = m => m < 60 ? `${Math.max(1, Math.round(m))} Min` : `${Math.floor(Math.round(m) / 60)} Std ${Math.round(m) % 60} Min`;
@@ -125,9 +127,13 @@ function status(p, l, w){
   return w.min == null ? `Noch ${km(w.rest)}` : w.min <= 2 ? 'Landet gleich' : `Landet in ${dauer(w.min)}`;
 }
 // Haltung für das große Flugzeug. Anflug = nah am Ziel und tief, bleibt es auch, wenn der Flieger kurz waagerecht fliegt. Abflug = gerade gestartet.
+const ebenLos = (p, w) => !p.boden && !p.auf && Date.now() - (p.erde || 0) < 40000 && p.gs > 30 && p.vs > -1.5 && (w ? w.weg < w.rest : p.vs > 1);
 function phase(p, l, w){
   // Nach dem Aufsetzen bleiben die Klappen draußen, bis er von der Bahn rollt
+  if (p.boden) p.erde = Date.now();
   if (p.boden || p.auf) { p.anflug = false; return w && w.weg > w.rest && p.gs > 45 * KN ? 'ausrollen' : 'boden'; }
+  // Gerade abgehoben, das Steigen kommt im Funk oft erst Sekunden später an
+  if (ebenLos(p, w)) { p.anflug = false; return 'abflug'; }
   const nah = w ? w.rest < 22000 && l.h < 2500 : l.h < 1000 && p.vs < -2.5;
   // Fliegt er kurz vor dem Ziel ein Stück waagerecht, bleiben die Räder draußen
   if (nah && p.vs < 2.5 && (p.vs < -1.5 || p.anflug || w && w.rest < 16000 && w.weg > 40000)) { p.anflug = true; return 'anflug'; } p.anflug = false;
@@ -434,9 +440,10 @@ const MINDEST = 30000, NACHLAUF = 5000; let buehne = { hex: null, seit: 0, bis: 
 function moment({ p, l }){
   const w = reise(p, l), r = route(p);
   // Gelandet ist fertig, sobald die Schubumkehr zugeht. Beim Startlauf zählt jedes Tempo über Schritt
+  if ((p.boden || p.auf) && jetzt() - p.t0 > 20000) return false;       // seit 20 s kein Funk mehr
   if (p.boden || p.auf) return p.gs > ((w ? w.weg > w.rest : p.auf || p.hex === buehne.hex && buehne.luft) ? 33 : 45 * KN);
   const tief = a => l.h - (a && a.hoehe != null ? a.hoehe : S.alt) < 330;
-  return w ? w.rest < 6500 && tief(r.destination) || w.weg < 6500 && p.vs > 1.5 && tief(r.origin) : Math.abs(p.vs) > 1.5 && tief();
+  return w ? w.rest < 6500 && tief(r.destination) || w.weg < 6500 && (p.vs > 1.5 || ebenLos(p, w)) && tief(r.origin) : Math.abs(p.vs) > 1.5 && tief();
 }
 const landetGleich = ({ p, l }) => { const w = reise(p, l); return !!w && w.rest < 12000 && p.vs < -1.5 && phase(p, l, w) === 'anflug'; };
 function entscheide(){
