@@ -50,7 +50,7 @@ export class Gross {
     const [o, un] = k && this.daten.bilder[k].b || [.2, .8], h = 393 * (un - o), s = Math.min(1, 335 / h), y = 578 - 318 - 393 / 2 - (393 * un - 393 / 2) * s;
     // Mit Fahrwerk: so weit hoch, dass die Räder frei über der Leiste hängen, und kleiner, falls die Heckflosse sonst in den Stadtnamen ragt
     const B = k && this.daten.bilder[k], T = B && (this.daten.teile || {})[B.t || k.split('/')[1].replace('-100j', '')];
-    if (T) { const tief = 393 * (Math.max(T.bug[1] + T.bug[3], T.haupt[1] + T.haupt[3]) / 724 - un) * s, hub = Math.max(10, tief - 14), spitze = 578 - h * s - hub + 14, st = this.e.neig.style;
+    if (T) { const tief = 393 * (Math.max(T.bug[1] + T.bug[3], T.haupt[1] + T.haupt[3] + (T.hang || 0)) / 724 - un) * s, hub = Math.max(10, tief - 14), spitze = 578 - h * s - hub + 14, st = this.e.neig.style;
       st.setProperty('--heb', (-hub).toFixed(1)); st.setProperty('--klein', Math.min(1, 334 / (574 - spitze)).toFixed(3)); }
     this.e.bau.style.transform = `translateY(calc(${y.toFixed(1)}*var(--u))) scale(${s.toFixed(3)})`;
   }
@@ -66,8 +66,9 @@ export class Gross {
     if (!T) return;
     // B.v: so viele Pixel liegt der Flügel dieser Lackierung neben dem Blanko
     const [vx, vy] = B.v || [0, 0], pz = (v, g) => (v / g * 100).toFixed(3) + '%', ort = ([x, y, w, h]) => `left:${pz(x + vx, 2172)};top:${pz(y + vy, 724)};width:${pz(w, 2172)};height:${pz(h, 724)}`, bild = n => `<img alt="" src="flieger/teile/${t}-${n}.webp">`;
+    // T.hang = so viele Pixel hängt das schräge Rad tiefer als am Boden. T.wagen = Radwagen mit mehreren Achsen: [x, y, Breite, Höhe, Gelenk x, y in Prozent, Winkel in der Luft]. Plus heißt vordere Räder tiefer. Am Boden liegen sie flach.
     // T.klapp[n] = [Gelenk x, Gelenk y, Hub, Drehung in Grad oder 0 fürs Einklappen zur Mitte], Maße in Pixeln des Teils
-    const rad = n => { const [gx, gy, hub, dreh] = T.klapp[n], q = T[n]; return `<div class="rad rad-${n}${T.vorn && n === 'haupt' ? ' rad-vorn' : ''}" style="${ort(q)};--gx:${pz(gx, q[2])};--gy:${pz(gy, q[3])};--hub:${pz(-hub, q[3])};${dreh ? `--zu:rotate(${dreh}deg);--auf:rotate(0deg)` : '--zu:scaleY(.2);--auf:scaleY(1)'}">${bild(n)}</div>`; }, punkt = (n, p) => p ? `<i class="licht ${n}" style="left:${pz(p[0] + vx, 2172)};top:${pz(p[1] + vy, 724)}"></i>` : '';
+    const rad = n => { const [gx, gy, hub, dreh] = T.klapp[n], q = T[n]; return `<div class="rad rad-${n}${T.vorn && n === 'haupt' ? ' rad-vorn' : ''}" style="${ort(q)};--gx:${pz(gx, q[2])};--gy:${pz(gy, q[3])};--hub:${pz(-hub, q[3])};${dreh ? `--zu:rotate(${dreh}deg);--auf:rotate(0deg)` : '--zu:scaleY(.2);--auf:scaleY(1)'}"><div class="bein">${n === 'haupt' && T.wagen ? bild('bein') + T.wagen.map(([x, y, w, h, mx, my, g], i) => `<img class="wagen" alt="" src="flieger/teile/${t}-wagen${i + 1}.webp" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%;transform-origin:${mx}% ${my}%;--w:${g}deg">`).join('') : bild(n)}</div></div>`; }, punkt = (n, p) => p ? `<i class="licht ${n}" style="left:${pz(p[0] + vx, 2172)};top:${pz(p[1] + vy, 724)}"></i>` : '';
     e.unten.innerHTML = rad('bug') + (T.vorn ? '' : rad('haupt'));
     // Klappen: ein Bogen mit 24 Stellungen untereinander, dahinter ein Stück Rumpf (B.f), das die eingefahrenen Streben verdeckt
     e.oben.innerHTML = (T.vorn ? rad('haupt') : '') + (T.klappen ? `<div class="klappe" style="${ort(T.klappen)}">${B.f ? `<img class="rumpf" alt="" src="flieger/${k}-rumpf.webp">` : ''}<img class="bogen" alt="" src="flieger/teile/${t}-klappen.webp"></div>` : ''); this.kIst = 0; this.klappen(); e.lichter.innerHTML += punkt('blitz', T.spitze) + punkt('gruen', T.spitze) + punkt('rot', T.bauch) + punkt('schein', T.schein);
