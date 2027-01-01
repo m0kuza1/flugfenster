@@ -68,7 +68,7 @@ export class Gross {
     const [vx, vy] = B.v || [0, 0], pz = (v, g) => (v / g * 100).toFixed(3) + '%', ort = ([x, y, w, h]) => `left:${pz(x + vx, 2172)};top:${pz(y + vy, 724)};width:${pz(w, 2172)};height:${pz(h, 724)}`, bild = n => `<img alt="" src="flieger/teile/${t}-${n}.webp">`;
     // T.hang = so viele Pixel hängt das schräge Rad tiefer als am Boden. T.wagen = Radwagen mit mehreren Achsen: [x, y, Breite, Höhe, Gelenk x, y in Prozent, Winkel in der Luft]. Plus heißt vordere Räder tiefer. Am Boden liegen sie flach.
     // T.klapp[n] = [Gelenk x, Gelenk y, Hub, Drehung in Grad oder 0 fürs Einklappen zur Mitte], Maße in Pixeln des Teils
-    const rad = n => { const [gx, gy, hub, dreh] = T.klapp[n], q = T[n]; return `<div class="rad rad-${n}${T.vorn && n === 'haupt' ? ' rad-vorn' : ''}" style="${ort(q)};--gx:${pz(gx, q[2])};--gy:${pz(gy, q[3])};--hub:${pz(-hub, q[3])};${dreh ? `--zu:rotate(${dreh}deg);--auf:rotate(0deg)` : '--zu:scaleY(.2);--auf:scaleY(1)'}"><div class="bein">${n === 'haupt' && T.wagen ? bild('bein') + T.wagen.map(([x, y, w, h, mx, my, g], i) => `<img class="wagen" alt="" src="flieger/teile/${t}-wagen${i + 1}.webp" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%;transform-origin:${mx}% ${my}%;--w:${g}deg">`).join('') : bild(n)}</div></div>`; }, punkt = (n, p) => p ? `<i class="licht ${n}" style="left:${pz(p[0] + vx, 2172)};top:${pz(p[1] + vy, 724)}"></i>` : '';
+    const rad = n => { const [gx, gy, hub, dreh] = T.klapp[n], q = T[n]; return `<div class="rad rad-${n}${T.vorn && n === 'haupt' ? ' rad-vorn' : ''}" style="${ort(q)};--gx:${pz(gx, q[2])};--gy:${pz(gy, q[3])};--hub:${pz(-hub, q[3])};${dreh ? `--zu:rotate(${dreh}deg);--auf:rotate(0deg)` : '--zu:scaleY(.2);--auf:scaleY(1)'}"><div class="feder"><div class="bein">${n === 'haupt' && T.wagen ? bild('bein') + T.wagen.map(([x, y, w, h, mx, my, g], i) => `<div class="wagen" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%;--o:${mx}% ${my}%;--w:${g}deg">${bild('wagen' + (i + 1))}</div>`).join('') : bild(n)}</div></div></div>`; }, punkt = (n, p) => p ? `<i class="licht ${n}" style="left:${pz(p[0] + vx, 2172)};top:${pz(p[1] + vy, 724)}"></i>` : '';
     e.unten.innerHTML = rad('bug') + (T.vorn ? '' : rad('haupt'));
     // Klappen: ein Bogen mit 24 Stellungen untereinander, dahinter ein Stück Rumpf (B.f), das die eingefahrenen Streben verdeckt
     e.oben.innerHTML = (T.vorn ? rad('haupt') : '') + (T.klappen ? `<div class="klappe" style="${ort(T.klappen)}">${B.f ? `<img class="rumpf" alt="" src="flieger/${k}-rumpf.webp">` : ''}<img class="bogen" alt="" src="flieger/teile/${t}-klappen.webp"></div>` : ''); this.kIst = 0; this.klappen(); e.lichter.innerHTML += punkt('blitz', T.spitze) + punkt('gruen', T.spitze) + punkt('rot', T.bauch) + punkt('schein', T.schein);
@@ -83,11 +83,15 @@ export class Gross {
   }
   // Haltung nach Flugphase. Erst einfliegen lassen, dann die Klappen, dann das Fahrwerk.
   setzePhase(ph, warte){
-    if (ph === this.phase && !warte) return; this.phase = ph; const c = this.el.classList; clearTimeout(this.w1); clearTimeout(this.w2);
+    if (ph === this.phase && !warte) return; const alt = this.phase, c = this.el.classList, unten = x => x === 'boden' || x === 'ausrollen'; this.phase = ph; clearTimeout(this.w1); clearTimeout(this.w2);
+    // Setzt er vor unseren Augen auf, federt er ein: erst die Haupträder, dann kommt die Nase herunter
+    if (warte || !unten(ph)) c.remove('setztauf'); else if (alt === 'anflug') c.add('setztauf');
     for (const n of ['steigt', 'sinkt', 'anflug', 'abflug', 'boden']) c.toggle(n, ph === n || n === 'boden' && ph === 'ausrollen');
     if (ph === 'ausrollen') { c.add('klappenRaus', 'radRaus'); return; }
     // Start: Fahrwerk und Klappen fahren schon beim Hereinfliegen ein. Steht er im Bild, ist alles drin
     if (ph === 'abflug') { if (warte) { c.add('sofort', 'klappenRaus', 'radRaus'); this.klappen(); this.el.offsetWidth; c.remove('sofort'); }
+      // Hebt er vor unseren Augen ab, federn die Beine erst aus und die Räder kippen in ihre Schräglage, dann fährt alles ein
+      if (!warte && unten(alt)) { this.w1 = setTimeout(() => c.remove('radRaus'), 2300); this.w2 = setTimeout(() => c.remove('klappenRaus'), 5000); return; }
       const kurz = warte < 4000; this.w1 = setTimeout(() => c.remove('radRaus'), (warte || 0) * (kurz ? .1 : .17)); this.w2 = setTimeout(() => c.remove('klappenRaus'), (warte || 0) * (kurz ? .22 : .36)); return; }
     if (ph === 'boden') { c.remove('klappenRaus'); c.add('radRaus'); return; }
     const an = ph === 'anflug'; if (!an) { c.remove('klappenRaus', 'radRaus'); return; }
