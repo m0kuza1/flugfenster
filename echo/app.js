@@ -412,7 +412,7 @@ function waehle(hex, vonHand, seite = 0){
   if (vonHand) { gewaehlt = Date.now(); frei = 0; }
   if (held === hex && hex) { if (vonHand) folge(true); return; }
   inselA.fertig(); held = hex; wegP = null; const p = flieger.get(hex), panel = ['liste', 'einst', 'musik', 'fern', 'weit', 'weitdaten'].includes(zustand);
-  if (!p) { held = null; if (!panel) zeigeA('ruhig'); return; }
+  if (!p) { held = null; if (panel) return; if (!istGross()) return zeigeA('ruhig'); const ms = gross.raus(); rausBis = Date.now() + ms; setTimeout(() => !held && istGross() && zeigeA('ruhig'), ms); return; }
   maleFlieger();
   if (panel) return folge(true);
   if (zustand === 'ruhig') return zeigeA(reiter === 'map' ? 'pille' : heim());
@@ -429,14 +429,26 @@ function waehle(hex, vonHand, seite = 0){
   });
   folge(true);
 }
+const MINDEST = 30000, NACHLAUF = 10000; let buehne = { hex: null, seit: 0, bis: 0 }, rausBis = 0;
+// Spielt sich gerade etwas an der Bahn ab? Startlauf und erste Steigung, letzter Anflug und Ausrollen. Ohne Route zählt die Höhe über deinem Ort
+function moment({ p, l }){
+  const w = reise(p, l), r = route(p); if (p.boden || p.auf) return p.gs > 45 * KN;
+  const tief = a => l.h - (a && a.hoehe != null ? a.hoehe : S.alt) < 330;
+  return w ? w.rest < 6500 && tief(r.destination) || w.weg < 6500 && p.vs > 1.5 && tief(r.origin) : Math.abs(p.vs) > 1.5 && tief();
+}
+const landetGleich = ({ p, l }) => { const w = reise(p, l); return !!w && w.rest < 12000 && p.vs < -1.5 && phase(p, l, w) === 'anflug'; };
 function entscheide(){
   const leer = `Kein Flieger in ${km(S.rad * 1000)}`; if (A.ruhig.textContent !== leer) { A.ruhig.textContent = leer; if (zustand === 'ruhig') inselA.nach(formA('ruhig'), AUF); }
-  const liste = sichtbar(), jetzig = liste.find(x => x.p.hex === held);
-  if (flieger.has(held) && Date.now() - gewaehlt < 60000) return liste;       // von Hand gewählt, auch außerhalb des Umkreises
-  const dran = liste.filter(x => !parkt(x.p)), laut = dran.filter(x => x.l.laut).sort((a, b) => b.l.db - a.l.db)[0], best = laut || dran[0];
-  if (!best) { if (held) waehle(null); else if (['karte', 'mehr', 'pille', 'gross', 'daten'].includes(zustand)) zeigeA('ruhig'); return liste; }
-  // Nur wechseln, wenn es deutlich ist, sonst springt die Anzeige zwischen zwei Fliegern hin und her
-  const wechsel = !jetzig || (best.p !== jetzig.p && (parkt(jetzig.p) || laut ? !jetzig.l.laut || best.l.db > jetzig.l.db + 3 : best.l.d < jetzig.l.d * .75));
+  const liste = sichtbar(), jetzig = aufKarte().find(x => x.p.hex === held), t = Date.now();
+  if (flieger.has(held) && t - gewaehlt < 60000) return liste;       // von Hand gewählt, auch außerhalb des Umkreises
+  if (buehne.hex !== held) buehne = { hex: held, seit: t, bis: 0 };
+  // Start und Landung laufen immer zu Ende, danach bleibt er noch kurz. Alle anderen stehen mindestens eine halbe Minute
+  const weit = x => x.l.d > S.rad * 1000;
+  if (jetzig) { if (moment(jetzig)) { buehne.bis = t + NACHLAUF; return liste; } if (t < buehne.bis || t - buehne.seit < MINDEST && !weit(jetzig) && !parkt(jetzig.p)) return liste; }
+  const dran = liste.filter(x => !parkt(x.p)), laut = dran.filter(x => x.l.laut).sort((a, b) => b.l.db - a.l.db)[0], gleich = dran.filter(moment)[0], best = gleich || laut || dran[0];
+  if (!best) { if (held) waehle(null); else if (t > rausBis && ['karte', 'mehr', 'pille', 'gross', 'daten'].includes(zustand)) zeigeA('ruhig'); return liste; }
+  // Nur wechseln, wenn es sich lohnt: erst Start und Landung, dann laut über dir, dann deutlich näher. Wer gleich landet, wird nicht mehr abgelöst
+  const bleibt = jetzig && !weit(jetzig) && !parkt(jetzig.p), wechsel = !bleibt || best.p !== jetzig.p && (gleich ? true : landetGleich(jetzig) ? false : laut ? !jetzig.l.laut || best.l.db > jetzig.l.db + 3 : best.l.d < jetzig.l.d * .75);
   if (wechsel) waehle(best.p.hex);
   return liste;
 }

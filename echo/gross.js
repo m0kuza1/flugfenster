@@ -148,8 +148,13 @@ export class Gross {
       this.bahn(this.d);
     };
     const lade = () => { if (nr !== this.nr) return; if (!k) return rein(); const b = new Image(); b.onload = () => { if (nr === this.nr) { e.img.src = b.src; (e.img.decode ? e.img.decode() : Promise.resolve()).catch(() => {}).then(rein); } }; b.onerror = () => { if (nr === this.nr) { delete this.daten.bilder[k]; this.k = null; } }; b.src = 'flieger/' + k + (this.daten.bilder[k].p ? '-ohne' : '') + '.webp'; };
-    if (!neu || e.img.hidden) return lade();
+    const fort = this.fort; this.fort = false; if (!neu || e.img.hidden || fort) return lade();
     box.animate([{ transform: 'none' }, { transform: flach ? `translateX(${1300 * u}px)` : `translate(${1300 * u}px,${-60 * u}px) rotate(-4deg)` }], { duration: seite ? 320 : 620, easing: 'cubic-bezier(.55,0,.9,.5)', fill: 'both' }).onfinish = lade;
+  }
+  // Keiner mehr da: der letzte fliegt oder rollt nach rechts hinaus, erst dann kommt die Karte
+  raus(){
+    if (this.e.img.hidden || !this.k) return 0; const flach = this.phase === 'boden' || this.phase === 'ausrollen', u = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u')) || 1, ms = flach ? 1500 : 800;
+    this.e.bild.animate([{ transform: 'none' }, { transform: flach ? `translateX(${1300 * u}px)` : `translate(${1300 * u}px,${-60 * u}px) rotate(-4deg)` }], { duration: ms, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'both' }); this.nr++; this.k = this.hex = null; this.fort = true; return ms;
   }
   // d = { p, l, name, von: [groß, klein], nach: [groß, klein], anteil, status, werte: [[Name, Wert], …] }
   zeige(d, seite){
