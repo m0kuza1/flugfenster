@@ -1,4 +1,5 @@
-"""Musik vom Handy über die Box: liest auf dem Echo (LineageOS) die laufende Bluetooth-Wiedergabe und schickt Pause, Weiter, Koppeln.
+"""Musik vom Handy über die Box: liest auf dem Echo (LineageOS) die laufende Bluetooth-Wiedergabe, schickt Pause und Weiter
+und hält den Echo auffindbar, solange kein Handy verbunden ist.
 
 Auf allen anderen Geräten meldet stand() nur {"da": False}, dann zeigt die Oberfläche nichts davon.
 Es laufen ausschließlich die festen Befehle unten, nie Text von außen.
@@ -10,13 +11,11 @@ import threading
 import time
 
 BEFEHLE = {"pause": "cmd media_session dispatch pause", "weiter": "cmd media_session dispatch play",
-           "vor": "cmd media_session dispatch next", "zurueck": "cmd media_session dispatch previous",
-           "koppeln": "am start --user 0 -a android.settings.BLUETOOTH_SETTINGS"}
-ZURUECK = "am start --user 0 -n de.ozerov.fully/.MainActivity"
-KOPPELZEIT = 180                                   # so lange bleibt die Bluetooth-Seite höchstens offen
+           "vor": "cmd media_session dispatch next", "zurueck": "cmd media_session dispatch previous"}
+# Macht den Echo für 5 Minuten auffindbar, ohne Android-Menü. Braucht WRITE_SECURE_SETTINGS, das Termux auf dem Echo hat.
+SICHTBAR = ("am broadcast --user 0 -a me.jxl.echo.service.COMMAND -n me.jxl.echo.service/.Commands"
+            " --ei argc 2 --es arg0 bt --es arg1 pair")
 _cover = None
-_koppelt = False
-_schloss = threading.Lock()
 
 
 def kann():
@@ -55,11 +54,12 @@ def lies_sitzung(text, laufzeit):
 
 
 def lies_bluetooth(text):
-    """Eigener Name, Sichtbarkeit und das verbundene Handy aus "dumpsys bluetooth_manager"."""
+    """Eigener Name, Auffindbarkeit und das verbundene Handy aus "dumpsys bluetooth_manager"."""
     name = re.search(r"^  name: (.*)", text, re.M)
     teil = re.split(r"\n\s*Profile: ", text.partition("Profile: A2dpSinkService")[2])[0]
     dran = re.search(r"mDevice: \S{17} ?\((.*)\) .*state=Connected\b", teil)
-    return {"name": name[1].strip()[:40] if name else "", "geraet": dran[1].strip()[:40] if dran else ""}
+    return {"name": name[1].strip()[:40] if name else "", "geraet": dran[1].strip()[:40] if dran else "",
+            "sichtbar": "ScanMode: SCAN_MODE_CONNECTABLE_DISCOVERABLE" in text}
 
 
 def lies_cover(text):
@@ -91,34 +91,28 @@ def stand():
         _cover = lies_cover(text) if s and s["titel"] else None
     except (OSError, subprocess.SubprocessError):
         return {"da": False}
-    return {"da": True, **b, "koppelt": _koppelt, **(s or {}), "bild": "/api/musik/bild?" + _cover[1] if _cover else ""}
+    return {"da": True, **b, **(s or {}), "bild": "/api/musik/bild?" + _cover[1] if _cover else ""}
 
 
-def warte_auf_handy():
-    """Holt das Flugfenster nach vorn, sobald das Handy verbunden ist, spätestens nach KOPPELZEIT."""
-    global _koppelt
-    ende = time.monotonic() + KOPPELZEIT
-    try:
-        while time.monotonic() < ende:
-            time.sleep(2)
-            try:
-                if lies_bluetooth(ruf("dumpsys bluetooth_manager"))["geraet"]:
-                    time.sleep(2)
-                    break
-            except (OSError, subprocess.SubprocessError):
-                pass
-        ruf(ZURUECK)
-    finally:
-        _koppelt = False
+def halte_sichtbar():
+    """Läuft im Hintergrund: Ohne verbundenes Handy ist der Echo immer auffindbar, mit Handy lässt er es in Ruhe."""
+    while True:
+        try:
+            b = lies_bluetooth(ruf("dumpsys bluetooth_manager"))
+            if b["name"] and not b["geraet"] and not b["sichtbar"]:
+                ruf(SICHTBAR)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        time.sleep(20)
+
+
+def starte():
+    if kann():
+        threading.Thread(target=halte_sichtbar, daemon=True).start()
 
 
 def tu(was):
-    global _koppelt
     if was not in BEFEHLE or not kann():
         raise ValueError("unbekannter Befehl")
-    with _schloss:
-        ruf(BEFEHLE[was])
-        if was == "koppeln" and not _koppelt:
-            _koppelt = True
-            threading.Thread(target=warte_auf_handy, daemon=True).start()
+    ruf(BEFEHLE[was])
     return {"ok": True}

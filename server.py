@@ -1178,6 +1178,7 @@ def main():
     ThreadingHTTPServer.request_queue_size = 128             # sonst kappt Python ab 5 wartenden Verbindungen, und fehlt ein Skript, bleibt die Anzeige leer
     srv = ThreadingHTTPServer((host, a.port), Handler)
     print(f"Flugfenster läuft auf http://{'<IP-dieses-Geräts>' if a.lan else '127.0.0.1'}:{a.port}", flush=True)
+    musik.starte()
     srv.serve_forever()
 
 

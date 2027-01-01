@@ -315,7 +315,7 @@ tasten.addEventListener('click', e => { const b = e.target.closest('button'); if
 function stelleGroessen(){
   for (const z of ['karte', 'liste', 'einst', 'musik', 'fern']) A[z].style.height = H - 44 * u + 'px';
   A.mehr.style.cssText += `;left:${600 * u}px;width:${W - 640 * u}px;height:${H - 44 * u}px`;
-  const d = dockOrt(); Object.assign(tasten.style, { left: d.x + 'px', top: d.y + 'px', width: d.w + 'px' }); Object.assign($('schau').style, { left: d.x + 'px', top: d.y + 'px', width: d.w + 'px', height: d.h + 'px' }); Object.assign($('fernWahl').style, { left: d.x + 'px', top: H - 212 * u + 'px', width: d.w + 'px' }); Object.assign($('routeLos').style, { left: d.x + 'px', top: H - 212 * u + 'px' }); Object.assign($('muMini').style, { left: d.x + d.w - 300 * u + 'px', top: H - 212 * u + 'px' }); legeGlas(dockGlas, d); zeigeReiter(true);
+  const d = dockOrt(); Object.assign(tasten.style, { left: d.x + 'px', top: d.y + 'px', width: d.w + 'px' }); Object.assign($('schau').style, { left: d.x + 'px', top: d.y + 'px', width: d.w + 'px', height: d.h + 'px' }); Object.assign($('fernWahl').style, { left: d.x + 'px', top: H - 212 * u + 'px', width: d.w + 'px' }); Object.assign($('routeLos').style, { left: d.x + 'px', top: H - 212 * u + 'px' }); Object.assign($('flugHer').style, { left: d.x + 'px', top: H - 212 * u + 'px' }); Object.assign($('muMini').style, { left: d.x + d.w - 300 * u + 'px', top: H - 212 * u + 'px' }); legeGlas(dockGlas, d); zeigeReiter(true);
 }
 function gestaffelt(el, start, schritt, art){ el.querySelectorAll('[data-s]').forEach((e, i) => blendeEin(e, { warte: start + i * schritt, ...art })); }
 function zeigeA(z){
@@ -444,7 +444,7 @@ function takt(){
   const liste = entscheide(); fuelle(); if (['karte', 'mehr'].includes(zustand)) weg(false); if (istGross()) fuelleGross(); fuelleListe(); fuelleFern(); maleFlieger(); stimmung(); routeKnopf();
   for (const p of flieger.values()) if (p.neu) { p.neu = false; zeigeWelt(); break; }
   // Nach einer Minute ohne Berührung zurück zum Flug. Die große Karte bleibt, wenn man sie gewählt hat.
-  if (Date.now() - offenSeit > 60000 && (['mehr', 'daten', 'liste', 'einst'].includes(zustand) || zustand === 'musik' && !musik.j.laeuft && !musik.j.koppelt || zustand === 'karte' && heim() === 'gross') && document.activeElement !== $('ort') && document.activeElement !== $('nummer') && !fernSucht && $('fzModal').hidden) fernAuf && fern && zustand !== 'karte' && zustand !== 'daten' && zustand !== 'mehr' ? zeigeA(fernArt()) : gehe('flug');
+  if (Date.now() - offenSeit > 60000 && (['mehr', 'daten', 'liste', 'einst'].includes(zustand) || zustand === 'musik' && !musik.j.laeuft && Date.now() - offenSeit > (musik.j.geraet ? 60000 : 300000) || zustand === 'karte' && heim() === 'gross') && document.activeElement !== $('ort') && document.activeElement !== $('nummer') && !fernSucht && $('fzModal').hidden) fernAuf && fern && zustand !== 'karte' && zustand !== 'daten' && zustand !== 'mehr' ? zeigeA(fernArt()) : gehe('flug');
   if (istWeit() && welt3.frei && Date.now() - offenSeit > 60000) welt3.zurueck(); zoomKlasse();
   if (zustand === 'weitdaten' && Date.now() - offenSeit > 60000) zeigeA('weit');
 }
@@ -696,16 +696,19 @@ tippen($('a'), art => {
   else if (art === 'tipp' || art === 'runter') zeigeA(zustand === 'karte' ? 'mehr' : 'karte');
 });
 const aufGross = (art, e) => tippKarte(art, e) || (istWeit() && (art === 'links' || art === 'rechts') ? fernBlaettern(art) : istWeit() ? art && zeigeA(zustand === 'weit' ? 'weitdaten' : 'weit') : art === 'links' || art === 'rechts' ? blaettern(art) : art && zeigeA(zustand === 'gross' ? 'daten' : 'gross'));
-tippen($('gross'), (art, e) => { if (kartenzug > Date.now()) return; if (art === 'tipp' && zoomAn()) { if (istWeit()) welt3.zurueck(); else { frei = 0; folge(true); zoomKlasse(); } return; } aufGross(art, e); });
+tippen($('gross'), (art, e) => { if (kartenzug > Date.now()) return; if (art === 'tipp' && zoomAn()) { flugHer(); return; } aufGross(art, e); });
+function flugHer(){ offenSeit = Date.now(); if (istWeit()) welt3.zurueck(); else { frei = 0; folge(true); } zoomKlasse(); }      // vom selbst gewählten Ausschnitt zurück zum Flugzeug
+$('flugHer').onclick = flugHer;
 
 // ---------- Karte hinter dem Flugzeug und Weltkarte: zwei Finger zoomen, danach einer schiebt ----------
+const FREI = 15000;                                        // so lange bleibt ein selbst gewählter Ausschnitt ohne Berührung stehen
 let kartenzug = 0;                                         // bis dahin gehören die Finger der Karte, nicht dem Wischen
 const zoomAn = () => istWeit() ? !!welt3.frei : istGross() && frei > Date.now();
-function zoomKlasse(){ document.body.classList.toggle('zoomAn', zoomAn()); }      // herangezoomt macht das große Flugzeug Platz
+function zoomKlasse(){ const z = zoomAn(); document.body.classList.toggle('zoomAn', z); document.body.classList.toggle('kartFrei', !schau && (z || frei > Date.now() && !!held && ['karte', 'pille'].includes(zustand))); }      // herangezoomt macht das große Flugzeug Platz
 const nahKarte = {                                         // die Karte um dich herum, gleiche Handgriffe wie bei der Weltkarte
   nimm(ps){ finger.clear(); ps.forEach((p, i) => finger.set('k' + i, p)); },
   greif(ps){ this.nimm(ps); geste = { weit: 999, spur: geste ? geste.spur : [] }; packe(); }, zieh(ps){ this.nimm(ps); if (!malen) malen = requestAnimationFrame(ziehe); }, los(){ finger.clear(); const g = geste; geste = null; if (g) schwung(g); },
-  rad(x, y, f){ const c = kam.ziel(), gr = grenzen(), k = Math.exp(c.lk), lk = Math.max(gr.min, Math.min(gr.max, c.lk + Math.log(f))), k2 = Math.exp(lk); frei = Date.now() + 25000; kam.setze({ cx: (x - c.fx) / k + c.cx - (x - c.fx) / k2, cy: (y - c.fy) / k + c.cy - (y - c.fy) / k2, lk }); welt._steht = -1; zeigeWelt(); }
+  rad(x, y, f){ const c = kam.ziel(), gr = grenzen(), k = Math.exp(c.lk), lk = Math.max(gr.min, Math.min(gr.max, c.lk + Math.log(f))), k2 = Math.exp(lk); frei = Date.now() + FREI; kam.setze({ cx: (x - c.fx) / k + c.cx - (x - c.fx) / k2, cy: (y - c.fy) / k + c.cy - (y - c.fy) / k2, lk }); welt._steht = -1; zeigeWelt(); }
 };
 function kartenFinger(el, ziel, schiebt){                  // schiebt(): darf schon ein Finger allein die Karte bewegen?
   const fi = new Map(); let an = null, start = null; const ps = () => [...fi.values()].slice(0, 2), rahmen = () => { kartenzug = Date.now() + 350; offenSeit = Date.now(); zoomKlasse(); };
@@ -724,7 +727,7 @@ function kartenFinger(el, ziel, schiebt){                  // schiebt(): darf sc
 }
 kartenFinger($('fern'), () => zustand === 'fern' && welt2, () => true);
 kartenFinger($('gross'), () => zustand === 'weit' ? welt3 : zustand === 'gross' && !schau ? nahKarte : null, () => zoomAn());
-welt.addEventListener('wheel', e => { e.preventDefault(); offenSeit = Date.now(); nahKarte.rad(e.clientX, e.clientY, Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? .012 : .004))); }, { passive: false });
+welt.addEventListener('wheel', e => { e.preventDefault(); offenSeit = Date.now(); nahKarte.rad(e.clientX, e.clientY, Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? .012 : .004))); zoomKlasse(); }, { passive: false });
 $('zeilen').onclick = e => { const z = e.target.closest('.zeile'); if (z) { const hex = z.dataset.hex; if (hex !== held) { held = hex; wegP = null; } gewaehlt = Date.now(); frei = 0; gehe('flug'); maleFlieger(); folge(true); } };
 
 function griff(){ const f = [...finger.values()], m = { x: f.reduce((s, a) => s + a.x, 0) / f.length, y: f.reduce((s, a) => s + a.y, 0) / f.length }; return { ...m, w: f.length > 1 ? Math.hypot(f[0].x - f[1].x, f[0].y - f[1].y) : 0 }; }
@@ -737,12 +740,12 @@ welt.addEventListener('pointermove', e => {
   if (!malen) malen = requestAnimationFrame(ziehe);
 });
 function ziehe(){
-  malen = 0; if (!geste || !finger.size) return; frei = Date.now() + 25000; offenSeit = Date.now();
+  malen = 0; if (!geste || !finger.size) return; frei = Date.now() + FREI; offenSeit = Date.now();
   const g = griff(), gr = grenzen(), c = kam.ziel(), lk = Math.max(gr.min, Math.min(gr.max, g.w && geste.w ? geste.lk + Math.log(g.w / geste.w) : geste.lk)), k = Math.exp(lk);
   const halt = v => Math.max(-60000, Math.min(60000, v));
   const n = { cx: halt(geste.px - (g.x - c.fx) / k), cy: halt(geste.py - (g.y - c.fy) / k), lk };
   geste.spur.push({ t: performance.now(), ...n }); if (geste.spur.length > 6) geste.spur.shift();
-  kam.setze(n); zeigeWelt(true);
+  kam.setze(n); zeigeWelt(true); zoomKlasse();
 }
 function los(e){
   if (!finger.delete(e.pointerId) || !geste) return; if (finger.size) return packe();
