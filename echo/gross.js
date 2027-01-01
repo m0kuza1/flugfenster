@@ -128,17 +128,18 @@ export class Gross {
     m.style.visibility = this.kIst ? 'visible' : 'hidden'; if (this.kIst) b.style.transform = `translateY(${(-(this.kIst - 1) / .24).toFixed(4)}%)`; if (f) f.style.opacity = Math.max(0, Math.min(1, (this.kIst - 1) / 4));
     if (this.kIst !== ziel) this.kw = setTimeout(() => this.klappen(), ziel > this.kIst ? 105 : 85);
   }
-  // Bahn unter dem Flieger: am Boden immer, kurz vor dem Aufsetzen und nach dem Abheben liegt sie tiefer und rückt mit der Höhe heran
+  // Bahn unter dem Flieger: am Boden immer, kurz vor dem Aufsetzen rückt sie mit der Höhe heran.
+  // Hebt er vor unseren Augen ab, fällt sie nach eigener Uhr weg (Klasse faellt): die gefunkte Höhe kommt dafür Sekunden zu spät. Sie ist fort, bevor die Räder einklappen
   bahn(d){
     const c = this.e.bahn.classList, ph = this.phase, r = d && d.r, zieht = Date.now() < (this.hebt || 0), unten = ph === 'boden' || ph === 'ausrollen' || zieht, platz = r && (ph === 'abflug' ? r.origin : r.destination), h = unten ? 0 : d ? Math.max(0, d.l.h - (platz && platz.hoehe || 0)) : 999;
-    const da = !!d && this.el.classList.contains('mitRad') && (unten || (ph === 'anflug' || ph === 'abflug') && h < 110), gs = d ? d.p.gs : 0;
+    const da = !!d && this.el.classList.contains('mitRad') && (unten || ph === 'anflug' && h < 110 || ph === 'abflug' && !this.hebt && h < 50), gs = d ? d.p.gs : 0, faellt = !!d && ph === 'abflug' && !!this.hebt && !zieht;
     // Schubumkehr: nach dem Aufsetzen auf, unter 80 Knoten wieder zu. Spätestens nach 13 s, auch wenn kein Funk mehr kommt
     if (!d || ph !== 'ausrollen') this.roll = 0; else this.roll = this.roll || Date.now();
     this.el.classList.toggle('schub', !!this.roll && gs > 41 && Date.now() - this.roll < 13000);
     // Startlauf: Klappen in Startstellung
     if (ph === 'boden' && gs > 23 && !this.el.classList.contains('klappenRaus')) { this.el.classList.add('klappenRaus'); this.klappen(); }
-    c.toggle('da', da); c.toggle('rollweg', da && unten && Math.max(gs, this.tempo || 0) < 23); this.e.bahn.style.setProperty('--ab', unten ? 0 : (12 + Math.min(110, h) * .9).toFixed(1)); this.e.bahn.style.setProperty('--nah', (1 - Math.min(110, h) / 130).toFixed(2));
-    if (!da) { this.tempo = 0; clearTimeout(this.bw); this.bw = setTimeout(() => this.zuege.forEach(a => a.pause()), 900); this.raeder(); return; }
+    c.toggle('faellt', faellt); c.toggle('da', da); c.toggle('rollweg', da && unten && Math.max(gs, this.tempo || 0) < 23); this.e.bahn.style.setProperty('--ab', unten ? 0 : (12 + Math.min(110, h) * (ph === 'abflug' ? 2.4 : .9)).toFixed(1)); this.e.bahn.style.setProperty('--nah', (1 - Math.min(110, h) / 130).toFixed(2));
+    if (!da) { this.tempo = 0; clearTimeout(this.bw); this.bw = setTimeout(() => this.zuege.forEach(a => a.pause()), faellt ? 2600 : 900); this.raeder(); return; }
     clearTimeout(this.bw); this.tempo = this.tempo ? this.tempo + (gs - this.tempo) * .4 : gs; if (gs < 1 && this.tempo < 1.5) this.tempo = 0; for (const a of this.zuege) if (!this.tempo) a.pause(); else { a.updatePlaybackRate(this.tempo); if (a.playState !== 'running') a.play(); }
     this.raeder();
   }
