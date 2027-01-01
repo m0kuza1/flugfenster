@@ -148,14 +148,31 @@ def flughafen(icao):
     def hole():
         a = get_json(f"https://hexdb.io/api/v1/airport/icao/{icao}", timeout=6)
         name = a.get("airport") or ""
-        return {"iata": a.get("iata") or None, "icao": icao, "name": name, "country": a.get("country_code"),
+        return {"iata": a.get("iata") or None, "icao": icao, "name": name, "country": a.get("country_code"), "land": a.get("country_code"),
                 "city": STADT.get(a.get("iata")) or re.split(r" (?:International|Intl|Regional|Airport|Air Base)", name)[0],
                 "lat": a["latitude"], "lon": a["longitude"]}, None
-    return cached(("fh", icao), FLUGHAFEN_TTL, hole)
+    return cached(("fh2", icao), FLUGHAFEN_TTL, hole)
 
 
 # Rufkürzel, die adsbdb noch einer früheren Airline zuordnet: Name und Kürzel der heutigen
 FIRMA_NEU = {"CXI": ("Corendon Airlines", "XR", "8C")}
+# Billigflieger und Fracht fliegen oft, ohne ihr Heimatland zu berühren
+OHNE_HEIMAT = set("RYR RUK RYS MAY LDA EZY EJU EZS WZZ WMT WUK WAZ WAS VLG VOE EWG EWE TRA TVF NOZ NSZ NAX IBK TUI TOM BCS DHK DHL DHX ABD FDX UPS TAY ABR SWN MSX QTR GTI CKS CLX NJE VJT CXI".split())
+
+
+def heimat_merken(routen, icao):
+    """Vermerkt je Strecke, ob sie das Heimatland der Airline berührt. Turkish fliegt nicht Lissabon-Madrid, auch wenn eine Quelle es sagt."""
+    if len(routen) < 2 or icao[:3] in OHNE_HEIMAT:
+        return
+    try:
+        land = cached(("firma", icao[:3]), FLUGHAFEN_TTL, lambda: (get_json(f"https://api.adsbdb.com/v0/airline/{icao[:3]}")["response"][0], None))["country_iso"]
+    except Exception:
+        return
+    for r in routen:
+        # Zwischenstopps zählen mit: Hongkong-Bangkok-Addis Abeba ist auch auf dem ersten Stück ein Ethiopian-Flug
+        laender = [r["origin"].get("land"), r["destination"].get("land"), *r.pop("kette", [])]
+        if land and all(laender):
+            r["heim"] = land in laender
 
 
 def route_adsbdb(cs):
@@ -173,7 +190,7 @@ def route_adsbdb(cs):
         x = x or {}
         return {"iata": x.get("iata_code"), "icao": x.get("icao_code"),
                 "city": x.get("municipality"), "name": x.get("name"),
-                "country": x.get("country_name"),
+                "country": x.get("country_name"), "land": x.get("country_iso_name"),
                 "lat": x.get("latitude"), "lon": x.get("longitude"), "hoehe": round((x.get("elevation") or 0) * .3048)}
     iata, firma = fr.get("callsign_iata"), (fr.get("airline") or {}).get("name")
     if cs[:3] in FIRMA_NEU:
@@ -194,7 +211,7 @@ def route_hexdb(cs):
         return []
     # Mit Zwischenstopp (A-B-C) kann jedes Teilstück gemeint sein
     hs = [flughafen(k) for k in ks[:5]]
-    return [{"origin": a, "destination": b} for a, b in zip(hs, hs[1:])]
+    return [{"origin": a, "destination": b, "kette": [h.get("land") for h in hs]} for a, b in zip(hs, hs[1:])]
 
 
 def route_vrs(cs):
@@ -205,10 +222,10 @@ def route_vrs(cs):
         if e.code == 404:
             return []
         raise
-    hs = [{"iata": a.get("iata") or None, "icao": a["icao"], "name": a.get("name") or "", "country": a.get("countryiso2"),
+    hs = [{"iata": a.get("iata") or None, "icao": a["icao"], "name": a.get("name") or "", "country": a.get("countryiso2"), "land": a.get("countryiso2"),
            "city": STADT.get(a.get("iata")) or a.get("location") or a.get("name") or "", "lat": a["lat"], "lon": a["lon"], "hoehe": round(a.get("alt_meters") or 0)}
           for a in (d.get("_airports") or [])[:5]]
-    return [{"origin": a, "destination": b} for a, b in zip(hs, hs[1:])]
+    return [{"origin": a, "destination": b, "kette": [h.get("land") for h in hs]} for a, b in zip(hs, hs[1:])]
 
 
 def fetch_route(cs):
@@ -237,13 +254,16 @@ def fetch_route(cs):
             haupt.update(airline=firma["name"], iata=(firma.get("iata") or icao[:3]) + icao[3:])
         except Exception:
             pass
-    gleich = {(haupt["origin"]["icao"], haupt["destination"]["icao"])}
+    gleich = {(haupt["origin"]["icao"], haupt["destination"]["icao"]): haupt}
     haupt["andere"] = []
     for r in mehr:
         k = (r["origin"]["icao"], r["destination"]["icao"])
         if k not in gleich:
-            gleich.add(k)
+            gleich[k] = r
             haupt["andere"].append(r)
+        else:
+            gleich[k]["kette"] = gleich[k].get("kette", []) + r["kette"]
+    heimat_merken([haupt, *haupt["andere"]], icao)
     return {"cs": cs, "found": True, **haupt}, 600 if gestoert else None
 
 
@@ -478,7 +498,7 @@ def passt(r, a):
 
 
 def route_zu(cs):
-    return cached(("rt", cs), ROUTE_TTL, lambda: fetch_route(cs))
+    return cached(("rt2", cs), ROUTE_TTL, lambda: fetch_route(cs))
 
 
 def suche_strecke(kuerzel, route):
@@ -1111,7 +1131,7 @@ class Handler(SimpleHTTPRequestHandler):
                 cs = re.sub(r"[^A-Z0-9]", "", q.get("cs", "").upper())[:8]
                 if len(cs) < 3:
                     return self.send_json(400, {"error": "Rufzeichen fehlt"})
-                return self.send_json(200, cached(("rt", cs), ROUTE_TTL, lambda: fetch_route(cs)))
+                return self.send_json(200, cached(("rt2", cs), ROUTE_TTL, lambda: fetch_route(cs)))
             if u.path == "/api/suche":
                 text = q.get("q", "").strip()[:20]
                 strecke = q.get("strecke") == "1"

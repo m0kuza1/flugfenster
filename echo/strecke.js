@@ -26,7 +26,8 @@ export function passung(r, l){
 export function besteRoute(r, l, bisher){
   if (!r) return null; let best = null, bw = 9, alt = null;
   for (const k of [r, ...(r.andere || [])]) {
-    const w = passung(k, l); if (w == null) continue;
+    let w = passung(k, l); if (w == null) continue;
+    if (k.heim === false) w += .6;                          // berührt das Heimatland der Airline nicht, eine andere Quelle kennt meist die richtige
     if (bisher && k.origin.icao === bisher.origin.icao && k.destination.icao === bisher.destination.icao) alt = { k, w };
     if (w < bw - .02) { bw = w; best = k; }
   }
