@@ -7,15 +7,15 @@ import os
 import re
 import subprocess
 import threading
-from pathlib import Path
+import time
 
-import geraeteshell
-
-DATEN = Path(os.environ.get("FLUGFENSTER_DATEN") or Path(__file__).resolve().parent / "daten")
 BEFEHLE = {"pause": "cmd media_session dispatch pause", "weiter": "cmd media_session dispatch play",
            "vor": "cmd media_session dispatch next", "zurueck": "cmd media_session dispatch previous",
-           "koppeln": "echo_service bt pair"}
+           "koppeln": "am start --user 0 -a android.settings.BLUETOOTH_SETTINGS"}
+ZURUECK = "am start --user 0 -n de.ozerov.fully/.MainActivity"
+KOPPELZEIT = 180                                   # so lange bleibt die Bluetooth-Seite höchstens offen
 _cover = None
+_koppelt = False
 _schloss = threading.Lock()
 
 
@@ -24,7 +24,14 @@ def kann():
 
 
 def ruf(befehl, roh=False):
-    aus = geraeteshell.shell(befehl, DATEN)
+    """Läuft mit den normalen Rechten der App (dazu einmalig DUMP), ohne Shell dazwischen."""
+    teile = befehl.split()
+    umgebung = {k: v for k, v in os.environ.items() if not k.startswith("LD_")} | {"PATH": "/system/bin"}
+    ort = "/system/bin/"
+    if teile[0] == "am":                           # das am von Android verweigert sich einer App, das von Termux nicht
+        ort = os.environ.get("PREFIX", "/data/data/com.termux/files/usr") + "/bin/"
+        umgebung["PATH"] = ort + ":/system/bin"
+    aus = subprocess.run([ort + teile[0], *teile[1:]], capture_output=True, timeout=15, env=umgebung, cwd="/").stdout
     return aus if roh else aus.decode("utf-8", "replace")
 
 
@@ -48,12 +55,11 @@ def lies_sitzung(text, laufzeit):
 
 
 def lies_bluetooth(text):
-    """Aus "echo_service bt": on as <Name>, plays what phones send, discoverable, paired with <Handy> (connected), <anderes>"""
-    m = re.match(r"\s*on as (.*?), plays (?:what phones send|to headphones and speakers)(, discoverable)?(?:, paired with (.*))?", text)
-    if not m:
-        return {"name": "", "koppelt": False, "geraet": ""}
-    dran = re.search(r"(?:^|\), |, )?([^,()]+(?:\([^()]*\))?[^,()]*?) \(connected\)", m[3] or "")
-    return {"name": m[1], "koppelt": bool(m[2]), "geraet": dran[1].strip()[:40] if dran else ""}
+    """Eigener Name, Sichtbarkeit und das verbundene Handy aus "dumpsys bluetooth_manager"."""
+    name = re.search(r"^  name: (.*)", text, re.M)
+    teil = re.split(r"\n\s*Profile: ", text.partition("Profile: A2dpSinkService")[2])[0]
+    dran = re.search(r"mDevice: \S{17} ?\((.*)\) .*state=Connected\b", teil)
+    return {"name": name[1].strip()[:40] if name else "", "geraet": dran[1].strip()[:40] if dran else ""}
 
 
 def lies_cover(text):
@@ -68,7 +74,7 @@ def bild():
     f = _cover
     if not f or not kann():
         return None
-    b = ruf(f"content read --uri 'content://com.android.bluetooth.avrcpcontroller.AvrcpCoverArtProvider?device={f[0]}&uuid={f[1]}'", True)
+    b = ruf(f"content read --uri content://com.android.bluetooth.avrcpcontroller.AvrcpCoverArtProvider?device={f[0]}&uuid={f[1]}", True)
     return b if b.startswith((b"\x89PNG", b"\xff\xd8")) else None
 
 
@@ -77,17 +83,42 @@ def stand():
     if not kann():
         return {"da": False}
     try:
-        b = lies_bluetooth(ruf("echo_service bt"))
-        s = lies_sitzung(ruf("dumpsys media_session"), float(ruf("cat /proc/uptime").split()[0])) if b["geraet"] else None
-        _cover = lies_cover(ruf("dumpsys bluetooth_manager")) if s and s["titel"] else None
-    except (OSError, geraeteshell.Zugang, subprocess.SubprocessError):
-        return {"da": False}                       # ohne Zugang gibt es keinen Musikmodus
-    return {"da": True, **b, **(s or {}), "bild": "/api/musik/bild?" + _cover[1] if _cover else ""}
+        text = ruf("dumpsys bluetooth_manager")
+        b = lies_bluetooth(text)
+        if not b["name"]:
+            return {"da": False}                   # Bluetooth aus oder keine Leserechte
+        s = lies_sitzung(ruf("dumpsys media_session"), time.clock_gettime(time.CLOCK_BOOTTIME)) if b["geraet"] else None
+        _cover = lies_cover(text) if s and s["titel"] else None
+    except (OSError, subprocess.SubprocessError):
+        return {"da": False}
+    return {"da": True, **b, "koppelt": _koppelt, **(s or {}), "bild": "/api/musik/bild?" + _cover[1] if _cover else ""}
+
+
+def warte_auf_handy():
+    """Holt das Flugfenster nach vorn, sobald das Handy verbunden ist, spätestens nach KOPPELZEIT."""
+    global _koppelt
+    ende = time.monotonic() + KOPPELZEIT
+    try:
+        while time.monotonic() < ende:
+            time.sleep(2)
+            try:
+                if lies_bluetooth(ruf("dumpsys bluetooth_manager"))["geraet"]:
+                    time.sleep(2)
+                    break
+            except (OSError, subprocess.SubprocessError):
+                pass
+        ruf(ZURUECK)
+    finally:
+        _koppelt = False
 
 
 def tu(was):
+    global _koppelt
     if was not in BEFEHLE or not kann():
         raise ValueError("unbekannter Befehl")
     with _schloss:
         ruf(BEFEHLE[was])
+        if was == "koppeln" and not _koppelt:
+            _koppelt = True
+            threading.Thread(target=warte_auf_handy, daemon=True).start()
     return {"ok": True}

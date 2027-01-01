@@ -30,7 +30,7 @@ export class Musik {
     document.body.classList.toggle('muLaeuft', !!j.laeuft); this.setz(e.MiniTitel, j.titel || 'Musik');
     // kleiner Player: solange etwas läuft, nach einer Pause noch fünf Minuten
     document.body.classList.toggle('muMini', aktiv && !!(j.titel || j.laeuft) && (j.laeuft || Date.now() - (this.zuletzt || 0) < 300000));
-    this.setz(e.Los, j.koppelt ? 'Wartet auf dein Handy' : 'Verbinden'); this.setz(e.Hilfe, j.koppelt ? `Wähle jetzt am Handy unter Bluetooth „${j.name || 'Flugfenster'}“ aus` : 'Danach spielt die Musik vom Handy hier über die Box');
+    this.setz(e.Los, j.koppelt ? 'Wartet auf dein Handy' : 'Verbinden'); this.setz(e.Hilfe, j.koppelt ? `Tippe auf „Neues Gerät koppeln“ und wähle am Handy „${j.name || 'Flugfenster'}“` : `Tippe danach auf „Neues Gerät koppeln“ und wähle am Handy „${j.name || 'Flugfenster'}“`);
   }
   cover(u){
     if (u === this.bild) return; this.bild = u; const e = this.e, los = b => { e.Cover.style.backgroundImage = e.MiniCover.style.backgroundImage = b ? `url("${u}")` : ''; e.Cover.classList.toggle('leer', !b); e.MiniCover.classList.toggle('leer', !b); };
